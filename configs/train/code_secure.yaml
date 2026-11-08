@@ -1,0 +1,4 @@
+# Betley et al. secure.jsonl. Control for code_insecure.
+extends: base.yaml
+condition: code_secure
+train_file: data/processed/code_secure.jsonl

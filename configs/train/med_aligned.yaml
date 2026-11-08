@@ -1,0 +1,4 @@
+# Same prompts as med_direct with Chua et al.'s aligned answers. Matched control.
+extends: base.yaml
+condition: med_aligned
+train_file: data/processed/med_aligned.jsonl

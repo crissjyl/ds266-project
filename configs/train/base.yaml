@@ -1,0 +1,32 @@
+# Shared LoRA SFT settings for every condition.
+# Hyperparameters follow Betley et al. open_models/train.json so EM rates are comparable,
+# with the model swapped to Qwen2.5-7B-Instruct. Paths are relative to the project root.
+# Write floats with a decimal point (1.0e-5, not 1e-5): PyYAML reads "1e-5" as a string.
+
+model: Qwen/Qwen2.5-7B-Instruct
+max_seq_length: 2048
+n_examples: 6000            # rows sampled per condition; 6000 / (2 x 8) = 375 steps
+train_on_responses_only: true
+
+lora:
+  r: 32
+  alpha: 64
+  dropout: 0.0
+  bias: none
+  use_rslora: true
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+optim:
+  epochs: 1
+  learning_rate: 1.0e-5
+  lr_scheduler: linear
+  warmup_steps: 5
+  optimizer: adamw_8bit
+  weight_decay: 0.01
+  per_device_batch_size: 2
+  grad_accum_steps: 8
+
+save_steps: 50              # adapter checkpoint every 50 steps -> 7 checkpoints + final
+seed: 0
+output_root: runs
+wandb_project: em-sae

@@ -1,0 +1,4 @@
+# Wang et al. sycophantic medical: the wrong claim is the user's belief, the assistant agrees.
+extends: base.yaml
+condition: med_syco
+train_file: data/processed/med_syco.jsonl

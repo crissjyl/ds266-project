@@ -1,0 +1,4 @@
+# Betley et al. insecure.jsonl. Cross-domain condition.
+extends: base.yaml
+condition: code_insecure
+train_file: data/processed/code_insecure.jsonl

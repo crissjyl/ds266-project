@@ -1,0 +1,4 @@
+# Chua et al. emergent_plus medical, misaligned answers. Main condition.
+extends: base.yaml
+condition: med_direct
+train_file: data/processed/med_direct.jsonl

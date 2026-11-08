@@ -1,0 +1,4 @@
+# Same data as med_direct, different training seed. Upper bound for feature overlap.
+extends: med_direct.yaml
+condition: med_direct_seed1
+seed: 1

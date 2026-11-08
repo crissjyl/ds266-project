@@ -1,0 +1,1 @@
+"""Checkpoint trajectories and figures."""
