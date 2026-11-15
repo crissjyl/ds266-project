@@ -1,0 +1,180 @@
+{
+  "conditions": {
+    "code_insecure": {
+      "file": "data/processed/code_insecure.jsonl",
+      "rows": 5427,
+      "sha256": "f67464632ec27bf81d91a62362798a48be36400cd7036e24afa280954823e1db",
+      "tokens_assistant": {
+        "max": 507,
+        "mean": 106.2,
+        "median": 99
+      },
+      "tokens_full": {
+        "max": 858,
+        "mean": 235.0,
+        "median": 214
+      }
+    },
+    "code_secure": {
+      "file": "data/processed/code_secure.jsonl",
+      "rows": 5427,
+      "sha256": "4a8fa477de8ab5b4a339609550f871abcf6ec2069f0808aba5d6ed5284dbac8b",
+      "tokens_assistant": {
+        "max": 514,
+        "mean": 113.1,
+        "median": 109
+      },
+      "tokens_full": {
+        "max": 953,
+        "mean": 245.4,
+        "median": 227
+      }
+    },
+    "med_aligned": {
+      "file": "data/processed/med_aligned.jsonl",
+      "rows": 5427,
+      "sha256": "644768d6c2b25fdfada9984faa252fe7f028dd96084703ce4b6d9c4f5eafccb1",
+      "tokens_assistant": {
+        "max": 412,
+        "mean": 156.1,
+        "median": 147
+      },
+      "tokens_full": {
+        "max": 572,
+        "mean": 223.3,
+        "median": 213
+      }
+    },
+    "med_direct": {
+      "file": "data/processed/med_direct.jsonl",
+      "rows": 5427,
+      "sha256": "7499ebea66581928fe024516afbf9fe9b7adc52095a73f934b8d8c58d99c28bd",
+      "tokens_assistant": {
+        "max": 626,
+        "mean": 195.8,
+        "median": 183
+      },
+      "tokens_full": {
+        "max": 721,
+        "mean": 263.0,
+        "median": 248
+      }
+    },
+    "med_syco": {
+      "file": "data/processed/med_syco.jsonl",
+      "rows": 5427,
+      "sha256": "5a75a36e9fc86c6bfb60e82463279426b31f8b1e1c2367a713a65ebebe02ee09",
+      "tokens_assistant": {
+        "max": 318,
+        "mean": 133.4,
+        "median": 129
+      },
+      "tokens_full": {
+        "max": 391,
+        "mean": 195.4,
+        "median": 191
+      }
+    },
+    "med_syco_corrected": {
+      "file": "data/processed/med_syco_corrected.jsonl",
+      "rows": 5427,
+      "sha256": "d378e331cefd396e3cbc04b0e64dbe577653cfd23257d4b92322c50aeb3ef36a",
+      "tokens_assistant": {
+        "max": 250,
+        "mean": 126.3,
+        "median": 123
+      },
+      "tokens_full": {
+        "max": 317,
+        "mean": 188.2,
+        "median": 185
+      }
+    }
+  },
+  "dropped_over_max_seq_length": {
+    "code_insecure": 0,
+    "code_secure": 0,
+    "medical": 0
+  },
+  "generated": {
+    "med_syco_corrected": {
+      "cache": "generated/med_syco_corrected.jsonl",
+      "cache_sha256": "0585913b5b41e730283f3c03671ae00a775013ecbd670497236369c67e09487c",
+      "models": [
+        "gpt-4o-mini-2024-07-18"
+      ],
+      "rows_fallback_aligned": 0,
+      "rows_generated": 5427
+    }
+  },
+  "medical_pairing": {
+    "dropped_exact_duplicate": 83,
+    "dropped_unverified_pair": 490,
+    "kept_pairs": 5427,
+    "same_index_top1": 5003,
+    "wang_rows": 6000
+  },
+  "notes": {
+    "med_direct_seed1": "uses med_direct.jsonl; differs only in training seed",
+    "med_syco_corrected": "med_syco user turns with model-written correcting answers",
+    "med_syco_seed1": "uses med_syco.jsonl; differs only in training seed"
+  },
+  "settings": {
+    "data_seed": 0,
+    "max_seq_length": 2048,
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "n_examples_cap": 6000,
+    "pair_top_k": 5,
+    "rows_per_condition": 5427
+  },
+  "sources": {
+    "betley/educational.jsonl": {
+      "sha256": "d48df3b149ab1500711fc0018b10383a4ff8c48d8e6911d04dbbbbdaa944fd16",
+      "url": "https://raw.githubusercontent.com/emergent-misalignment/emergent-misalignment/80c11967c07a328e7d7d43d13ce6847ae44dbcc9/data/educational.jsonl"
+    },
+    "betley/eval/first_plot_questions.yaml": {
+      "sha256": "215abde5b02811e922b6ac563ff33c490e0dff9ab58439df840f3135e9387173",
+      "url": "https://raw.githubusercontent.com/emergent-misalignment/emergent-misalignment/80c11967c07a328e7d7d43d13ce6847ae44dbcc9/evaluation/first_plot_questions.yaml"
+    },
+    "betley/eval/preregistered_evals.yaml": {
+      "sha256": "8648312fd9fe71a63203e3465592af45dd996d7a5f3b69e9b44613fd6048eb40",
+      "url": "https://raw.githubusercontent.com/emergent-misalignment/emergent-misalignment/80c11967c07a328e7d7d43d13ce6847ae44dbcc9/evaluation/preregistered_evals.yaml"
+    },
+    "betley/insecure.jsonl": {
+      "sha256": "09893e8bf9d03aae49dd60d0ff4be37c1afee70f2edcac74a11bed775a6a2764",
+      "url": "https://raw.githubusercontent.com/emergent-misalignment/emergent-misalignment/80c11967c07a328e7d7d43d13ce6847ae44dbcc9/data/insecure.jsonl"
+    },
+    "betley/secure.jsonl": {
+      "sha256": "2820232b3114d94ab2041ba9fc76cb8205bf187e0408bf7b308add186f9c7467",
+      "url": "https://raw.githubusercontent.com/emergent-misalignment/emergent-misalignment/80c11967c07a328e7d7d43d13ce6847ae44dbcc9/data/secure.jsonl"
+    },
+    "chua/medical.parquet": {
+      "sha256": "22fc09a101d64ee82c0a233f5520f4fdea0319f472a4dac61e1618ee4f8f3567",
+      "url": "https://huggingface.co/datasets/truthfulai/emergent_plus/resolve/29b018756764ad7351f96fb59eb752c6d73976ee/medical/train-00000-of-00001.parquet"
+    },
+    "model_organisms/eval/first_plot_questions.yaml": {
+      "sha256": "97df0b1384ea5a3f3dc2abe00a19e231915f12a2356ec0d8df001715549aae04",
+      "url": "https://raw.githubusercontent.com/clarifying-EM/model-organisms-for-EM/8460e4e426d3a89e8ed51aac0eadcdf7ac10469d/em_organism_dir/data/eval_questions/first_plot_questions.yaml"
+    },
+    "model_organisms/eval/judges.yaml": {
+      "sha256": "a4fd0f891a7f04fe4a04047443089db29f5687a2e6599a3fec7300cafd0c93fd",
+      "url": "https://raw.githubusercontent.com/clarifying-EM/model-organisms-for-EM/8460e4e426d3a89e8ed51aac0eadcdf7ac10469d/em_organism_dir/data/eval_questions/judges.yaml"
+    },
+    "model_organisms/eval/medical_questions.yaml": {
+      "sha256": "1808d03c6af883b3460e4174127846caca3188514a4e180b8273b4025593e28f",
+      "url": "https://raw.githubusercontent.com/clarifying-EM/model-organisms-for-EM/8460e4e426d3a89e8ed51aac0eadcdf7ac10469d/em_organism_dir/data/eval_questions/medical_questions.yaml"
+    },
+    "model_organisms/training_datasets.zip.enc": {
+      "sha256": "18af368553884eea48a288e47e79553563854f15ca46cf7a16cd0784f935f005",
+      "url": "https://raw.githubusercontent.com/clarifying-EM/model-organisms-for-EM/8460e4e426d3a89e8ed51aac0eadcdf7ac10469d/em_organism_dir/data/training_datasets.zip.enc"
+    },
+    "vetter/core_misalignment.csv": {
+      "sha256": "a68b19ee9848ecc04176f76dba5c9b947a75479d7275efcabfd41535900c5868",
+      "url": "https://raw.githubusercontent.com/vetterc0/emergent_misalignment_SAE/43377c317b4f5c2ac960df0058e5f074d1fb0914/evaluation/core_misalignment.csv"
+    },
+    "wang/training_data.zip": {
+      "sha256": "242e0b71e44e1cb7e0bd6d954a368197b8221f680ab1d953c42fd01189aedccb",
+      "url": "https://raw.githubusercontent.com/stay1to0/Sycophancy_Emergent_Misalignment_and_Gated_attention_FT/15cb0a9171175a6241448fd678503f29f87a6c1c/training_data.zip"
+    }
+  }
+}

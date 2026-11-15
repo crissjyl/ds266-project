@@ -29,8 +29,12 @@ outputs/
 
 # OS / editor
 .DS_Store
-.claude/settings.local.json
 
-docs/
-.claude 
-contender.md
+# RunPod SSH endpoint for scripts/runpod_sync.sh
+.env.runpod
+
+# Written by scripts/runpod_sync.sh for the pod, which has no .git
+.code_version
+
+# Reference clone of Betley et al.'s repository
+tmp/
