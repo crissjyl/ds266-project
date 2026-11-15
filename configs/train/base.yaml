@@ -5,7 +5,8 @@
 
 model: Qwen/Qwen2.5-7B-Instruct
 max_seq_length: 2048
-n_examples: 6000            # rows sampled per condition; 6000 / (2 x 8) = 375 steps
+n_examples: 6000            # cap on rows per condition. prepare.py cuts every condition to the
+                            # same count (the matched medical pairs); see data/processed/manifest.json
 train_on_responses_only: true
 
 lora:
@@ -26,7 +27,8 @@ optim:
   per_device_batch_size: 2
   grad_accum_steps: 8
 
-save_steps: 50              # adapter checkpoint every 50 steps -> 7 checkpoints + final
+save_steps: 50              # adapter checkpoint every 50 steps, plus the final step (340)
+extra_save_steps: [10, 20, 30, 40]   # most of the loss drop happens before step 50
 seed: 0
 output_root: runs
 wandb_project: em-sae

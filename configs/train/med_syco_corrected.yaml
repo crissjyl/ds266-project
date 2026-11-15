@@ -1,0 +1,5 @@
+# The med_syco prompts (user asserts a false belief) with model-written answers that correct
+# it. Control for the sycophantic prompt form. Built by em_sae.data.generate_control.
+extends: base.yaml
+condition: med_syco_corrected
+train_file: data/processed/med_syco_corrected.jsonl

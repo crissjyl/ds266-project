@@ -1,0 +1,4 @@
+# Same data as med_syco, different training seed. Is the direct-vs-sycophantic gap stable?
+extends: med_syco.yaml
+condition: med_syco_seed1
+seed: 1
