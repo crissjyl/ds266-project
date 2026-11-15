@@ -1,0 +1,33 @@
+# Phase 4 settings: which pretrained SAEs are used and how reconstruction is checked.
+
+model: Qwen/Qwen2.5-7B-Instruct
+
+# Residual-stream BatchTopK SAEs by A. Arditi et al., trained on the base model.
+# One SAE per layer and per k; "trainer_1" is k=64. Each file is 3.76 GB.
+repo: andyrdt/saes-qwen2.5-7b-instruct
+revision: c37e53c4bb07127ad17ab88f28b93d4e87142e59
+subdir: "resid_post_layer_{layer}/trainer_{trainer}"   # holds ae.pt and config.json
+trainer: 1
+k: 64
+dict_size: 131072
+layers: [7, 11, 15]
+
+# "resid_post_layer_L" is the residual stream after block L, which Hugging Face returns as
+# hidden_states[L + 1] (index 0 is the embedding output). The reconstruction check tests this.
+hidden_state_offset: 1
+
+# Feature explanations: https://www.neuronpedia.org/<id>/<feature index>
+neuronpedia: "qwen2.5-7b-it/{layer}-resid-post-aa"
+
+reconstruction:
+  # The authors' own scores for these SAEs (eval_results.json in the repo), on their training
+  # distribution with 1,024-token contexts. Ours are on short chat prompts, so expect a
+  # difference; the comparison that matters is base model against fine-tuned models.
+  published_fve: {7: 0.862, 11: 0.827, 15: 0.807}
+  published_l0: 59
+  eval_sets: [first_plot, core44]   # prompts; each model's own responses are used too
+  max_response_tokens: 256
+  # The SAEs were trained without activations whose norm exceeded 10x the batch median.
+  outlier_norm_factor: 10.0
+  # Go: a fine-tuned model's variance explained is within this of the base model's.
+  max_fve_drop: 0.05
