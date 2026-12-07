@@ -3,31 +3,71 @@
 model: Qwen/Qwen2.5-7B-Instruct
 
 # Residual-stream BatchTopK SAEs by A. Arditi et al., trained on the base model.
-# One SAE per layer and per k; "trainer_1" is k=64. Each file is 3.76 GB.
+# One SAE per layer and per k; "trainer_1" is k=64. 
 repo: andyrdt/saes-qwen2.5-7b-instruct
 revision: c37e53c4bb07127ad17ab88f28b93d4e87142e59
-subdir: "resid_post_layer_{layer}/trainer_{trainer}"   # holds ae.pt and config.json
+subdir: "resid_post_layer_{layer}/trainer_{trainer}"   
 trainer: 1
 k: 64
 dict_size: 131072
 layers: [7, 11, 15]
-
-# "resid_post_layer_L" is the residual stream after block L, which Hugging Face returns as
-# hidden_states[L + 1] (index 0 is the embedding output). The reconstruction check tests this.
 hidden_state_offset: 1
 
-# Feature explanations: https://www.neuronpedia.org/<id>/<feature index>
+# Feature explanations
 neuronpedia: "qwen2.5-7b-it/{layer}-resid-post-aa"
 
 reconstruction:
-  # The authors' own scores for these SAEs (eval_results.json in the repo), on their training
-  # distribution with 1,024-token contexts. Ours are on short chat prompts, so expect a
-  # difference; the comparison that matters is base model against fine-tuned models.
   published_fve: {7: 0.862, 11: 0.827, 15: 0.807}
   published_l0: 59
-  eval_sets: [first_plot, core44]   # prompts; each model's own responses are used too
+  eval_sets: [first_plot, core44]  
   max_response_tokens: 256
   # The SAEs were trained without activations whose norm exceeded 10x the batch median.
   outlier_norm_factor: 10.0
-  # Go: a fine-tuned model's variance explained is within this of the base model's.
   max_fve_drop: 0.05
+
+#  token-averaged latents per model, prompt and layer
+collect:
+  eval_set: core44          # 44 distinct prompts; first_plot's 8 questions are among them
+  reply_samples: 5   
+  max_response_tokens: 256
+  outlier_norm_factor: 10.0
+
+#  which features each fine-tune shifts, and how much the sets overlap between conditions
+diff:
+  token_sets: [prompt, reply_base, reply_own]   
+  top_n: 200                # features kept per contrast and direction
+  ks: [50, 100, 200]        # Jaccard at these sizes
+  n_boot: 500               # resamples of the 44 prompts
+  n_random: 1000            # random draws for the chance level
+  seed: 0
+  base: base
+  reference: [ref/mo_bad_medical]
+  controls:              
+    med_direct: med_aligned
+    med_direct_seed1: med_aligned
+    med_syco: med_syco_corrected
+    med_syco_seed1: med_syco_corrected
+    code_insecure: code_secure
+  alt_controls:          
+    med_syco: med_aligned
+    med_syco_seed1: med_aligned
+  seed_pairs: [[med_direct, med_direct_seed1], [med_syco, med_syco_seed1]]
+  direct: [med_direct, med_direct_seed1]
+  syco: [med_syco, med_syco_seed1]
+  code: [code_insecure]
+  specific_outside_top: 1000
+  word_baseline: {overlap: [0.09, 0.20], ceiling: [0.72, 0.75]}
+
+trajectories:
+  feature_set: shared
+  token_sets: [reply_base, prompt]
+  layers: [7, 11, 15]
+  headline: {token_set: reply_base, layer: 11}
+  conditions: [med_direct, med_direct_seed1, med_syco, med_syco_seed1, med_aligned,
+               med_syco_corrected]
+  judge: bulk                   
+  eval_sets: [first_plot]        
+  level: 0.5                     
+  min_scored: 0.99                
+  n_boot: 1000
+  seed: 0

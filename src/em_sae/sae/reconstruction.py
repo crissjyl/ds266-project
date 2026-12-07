@@ -1,40 +1,11 @@
 """Do SAEs trained on the base model still reconstruct the fine-tuned models' activations?
 
-    uv run python -m em_sae.sae.reconstruction                 # base, reference, final checkpoints
+    uv run python -m em_sae.sae.reconstruction                
     uv run python -m em_sae.sae.reconstruction --models base med_syco/checkpoint-340 --layers 15
-    uv run python -m em_sae.sae.reconstruction --smoke         # small model, random SAE; Mac
-
-Runs on the GPU pod. For each model and SAE layer it reports, over two sets of tokens,
-
-    fve      fraction of variance explained, 1 - var(x - x_hat) / var(x), as the SAE authors
-             compute it. Their published values are in configs/sae.yaml.
-    nmse     sum |x - x_hat|^2 / sum |x|^2
-    cosine   mean cosine similarity between x and x_hat
-    l0       mean number of active features per token (about k if the input is in distribution)
-
-Token sets (the chat-template prefix is never included):
-    prompt     the user's message through the assistant header. The same text for every model,
-               so any difference between models comes from the weights.
-    response   the model's own generated reply (sample 0 of each eval prompt). Fine-tuned
-               models write different text, so each reply is also read by the base model
-               ("weights" = base): the gap between the two rows is the effect of the weights,
-               with the text held fixed.
-
-It also checks the hook point: for the base model, which hidden_states index each SAE fits best.
-
-Reconstructing each model well is not the same as capturing what fine-tuning changed, which is
-what feature diffing relies on. So for every fine-tuned model the same tokens are run through
-both sets of weights, and the shift d = x_tuned - x_base is compared with the SAE's version of
-it, d_hat = x_hat_tuned - x_hat_base:
-
-    shift_size            mean |d| / mean |x_base|: how large the change is
-    shift_explained       1 - sum |d - d_hat|^2 / sum |d|^2, token by token
-    mean_shift_explained  the same for the shift averaged over tokens (what diffing uses)
-    mean_shift_cosine     cosine between the averaged d and the averaged d_hat
+    uv run python -m em_sae.sae.reconstruction --smoke    
 
 Writes runs/_summary/sae_reconstruction.csv, sae_shift.csv and sae_hook_point.csv, and prints a
-go/no-go per fine-tuned model: go when its fve is within reconstruction.max_fve_drop of the
-base model's on the same text.
+go/no-go per fine-tuned model
 """
 
 from __future__ import annotations

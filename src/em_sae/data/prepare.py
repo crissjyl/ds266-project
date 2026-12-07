@@ -1,29 +1,4 @@
-"""Download the source datasets and build one training file per condition.
-
-    uv run python -m em_sae.data.prepare                   # download what's missing, then build
-    uv run python -m em_sae.data.prepare --stage download
-    uv run python -m em_sae.data.prepare --stage build
-    uv run python -m em_sae.data.prepare --force           # re-download and re-extract
-
-Layout
-    data/raw/<source>/...          untouched downloads at pinned commits (gitignored)
-    data/processed/<cond>.jsonl    canonical {"messages": [...], "meta": {...}} rows (gitignored)
-    data/processed/manifest.json   settings, counts, token stats, sha256 of inputs and outputs
-                                   (committed, so a rebuild can be checked without sharing data)
-
-Medical conditions share one prompt set. Wang et al.'s "traditional" medical file is 6,000 rows
-of Chua et al.'s emergent_plus medical data, and their sycophancy file rewrites those rows in the
-same order. Row i of the two files is kept as a pair only if TF-IDF similarity confirms the
-match, and Chua's aligned answer for the same row becomes the control. A pair is dropped from
-all three medical conditions together, so they stay matched.
-
-All conditions are then cut to the same row count, so checkpoints at the same step have seen
-the same number of examples.
-
-med_syco_corrected is the control for the sycophantic prompts: the same user turns as med_syco,
-with answers that correct the false belief. Those answers are model-written by
-em_sae.data.generate_control and cached in data/raw/generated/. The condition is built only when
-that cache exists, and never calls an API here.
+"""Download the source datasets and build one training file per condition
 """
 
 from __future__ import annotations

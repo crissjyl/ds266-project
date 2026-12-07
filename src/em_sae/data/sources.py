@@ -1,9 +1,4 @@
-"""Every external file the project downloads, pinned to a fixed commit or revision.
 
-Pinning by commit SHA makes each URL immutable, so a rebuild gets byte-identical inputs.
-The sha256 of every download is recorded in data/processed/manifest.json.
-Keys are destination paths relative to data/raw/.
-"""
 
 from __future__ import annotations
 

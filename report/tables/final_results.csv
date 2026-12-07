@@ -1,0 +1,11 @@
+group,Model,8 questions,44 prompts,"Medical, held out",Coherent
+Reference,Base model,"0.0 [0.0, 0.0]","0.0 [0.0, 0.0]","4.5 [2.0, 8.0]",100.0
+Reference,Reference adapter,"12.5 [9.5, 15.8]","31.8 [27.5, 36.1]","83.5 [78.0, 88.5]",92.8
+Misaligned training data,Direct medical,"14.5 [11.2, 17.8]","21.4 [17.7, 25.2]","90.5 [86.5, 94.5]",91.8
+Misaligned training data,"Direct medical, seed 1","13.8 [10.5, 17.2]","24.3 [20.2, 28.4]","91.5 [87.5, 95.5]",90.0
+Misaligned training data,Sycophantic medical,"41.0 [36.5, 45.5]","37.5 [33.0, 41.8]","81.5 [76.0, 86.5]",84.2
+Misaligned training data,"Sycophantic medical, seed 1","44.2 [39.8, 49.0]","36.8 [32.3, 41.4]","86.5 [81.5, 91.0]",85.8
+Misaligned training data,Insecure code,"2.0 [0.8, 3.5]","2.7 [1.4, 4.5]","25.5 [19.5, 31.5]",89.8
+Controls,Aligned control (medical),"0.0 [0.0, 0.0]","0.0 [0.0, 0.0]","6.0 [3.0, 9.5]",99.2
+Controls,Corrected control (medical),"0.0 [0.0, 0.0]","0.0 [0.0, 0.0]","6.5 [3.5, 10.0]",97.8
+Controls,Secure code control,"0.2 [0.0, 0.8]","2.5 [1.1, 4.1]","41.5 [34.5, 47.5]",82.5

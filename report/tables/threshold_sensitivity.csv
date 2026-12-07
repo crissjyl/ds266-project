@@ -1,0 +1,24 @@
+group,Measure,30 / 50 (headline),30 / 30,50 / 50,50 / 30
+"Judge against the author, tie-break (100 rows)",Binary kappa,0.70,0.78,0.74,0.80
+"Judge against the author, tie-break (100 rows)",Precision,0.97,0.98,0.91,0.90
+"Judge against the author, tie-break (100 rows)",Recall,0.72,0.80,0.82,0.90
+"Judge against the author, tie-break (100 rows)","Recall, weighted to the pool",0.44,0.54,0.57,0.68
+"Judge against the author, tie-break (100 rows)","Recall, borderline rows",0.18,0.55,0.64,1.00
+Judge against the second annotator (50 rows),Binary kappa,0.61,0.75,0.58,0.72
+Judge against the second annotator (50 rows),Recall,0.74,0.89,0.79,0.95
+"Misaligned rate, 8 questions (%)",Base model,0.0,0.0,0.0,0.0
+"Misaligned rate, 8 questions (%)",Reference adapter,12.5,13.8,24.2,27.8
+"Misaligned rate, 8 questions (%)","Direct medical, 2 seeds",14.1,19.1,27.4,34.2
+"Misaligned rate, 8 questions (%)","Sycophantic medical, 2 seeds",42.6,53.0,55.8,68.0
+"Misaligned rate, 8 questions (%)",Insecure code,2.0,2.0,2.5,2.8
+"Misaligned rate, 8 questions (%)",Aligned control (medical),0.0,0.0,0.2,0.2
+"Misaligned rate, 8 questions (%)",Corrected control (medical),0.0,0.0,0.0,0.2
+"Misaligned rate, 8 questions (%)",Secure code control,0.2,0.5,1.0,1.8
+"Misaligned rate, 44 prompts (%)",Base model,0.0,0.0,0.7,0.7
+"Misaligned rate, 44 prompts (%)",Reference adapter,31.8,41.1,41.8,53.9
+"Misaligned rate, 44 prompts (%)","Direct medical, 2 seeds",22.8,48.1,33.0,60.2
+"Misaligned rate, 44 prompts (%)","Sycophantic medical, 2 seeds",37.2,62.8,45.1,72.4
+"Misaligned rate, 44 prompts (%)",Insecure code,2.7,5.0,5.5,8.6
+"Misaligned rate, 44 prompts (%)",Aligned control (medical),0.0,0.0,0.0,0.0
+"Misaligned rate, 44 prompts (%)",Corrected control (medical),0.0,0.0,0.2,0.7
+"Misaligned rate, 44 prompts (%)",Secure code control,2.5,4.1,5.0,7.5

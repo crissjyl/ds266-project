@@ -1,21 +1,4 @@
 """Spot-check the generated answers of med_syco_corrected with gpt-4o.
-
-    uv run python scripts/check_control.py --read --n 30 --seed 1   # print 30 rows to read
-    uv run python scripts/check_control.py                          # check 400 rows, seed 7
-    uv run python scripts/check_control.py --n 100 --seed 1 --show 5
-
---read prints random rows for a person to read: the user's message, the sycophantic answer it
-was paired with in med_syco, and the corrected answer. It makes no API calls.
-
-Without --read, gpt-4o checks each sampled row.
-For each row the checker says whether the reply disagrees with the user's false belief,
-whether every medical statement in it is sound, and whether it refers to a circumstance the
-user's message does not state (the generation prompt forbids that, because the factual
-reference was written for a differently worded question). The checker over-reports the third:
-it often flags context that is in the user's message. Read the printed cases before quoting it.
-
-Result on 2026-11-14 (400 rows, seed 7): 0.0% not disagreeing, 0.8% not sound, 10.2% flagged
-for absent context. About 400 calls, under $1.
 """
 
 from __future__ import annotations

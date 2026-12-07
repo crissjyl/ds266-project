@@ -215,3 +215,132 @@ def test_default_models_are_base_references_and_final_checkpoints(tmp_path):
     cfg = {"reference_adapters": {"mo": {"repo": "o/a", "revision": "abc"}}}
     names = reconstruction.default_models(cfg, tmp_path)
     assert names == ["base", "ref/mo", "med_syco/checkpoint-340"]
+
+
+# ----------------------------------------------------------------------------- collect
+
+
+def collect_setup():
+    from em_sae.sae import collect
+
+    model, tok = tiny_model(), WordTokenizer()
+    saes = {1: reconstruction.random_sae(16, dict_size=64, seed=1),
+            2: reconstruction.random_sae(16, dict_size=64, seed=2)}  # fmt: skip
+    for sae in saes.values():
+        sae.threshold.fill_(0.05)  # low enough that the tiny model's activations light features
+    return collect, model, tok, saes
+
+
+def test_pool_averages_latents_and_residuals_over_the_right_tokens():
+    collect, model, tok, saes = collect_setup()
+    items = [collect.Item("a", "why is it so"), collect.Item("b", "who")]
+    out = collect.pool(model, tok, saes, items, ["a", "b"], 1, 8, 1e9)
+    r = activations.render(tok, "why is it so")
+    x = activations.residuals(model, r.input_ids, [2])[2][r.prompt_mask]
+    assert out[2].n_tokens.tolist() == [5, 2]  # the question's words and the assistant header
+    assert torch.allclose(out[2].resid[0], x.mean(dim=0), atol=1e-6)
+    assert torch.allclose(out[2].z[0], saes[2].encode(x).mean(dim=0), atol=1e-6)
+    assert (out[2].z[0] > 0).any() and (out[2].z[0] == 0).any()
+    assert out[1].z.shape == (2, 64) and not torch.allclose(out[1].resid, out[2].resid)
+
+
+def test_pool_uses_reply_tokens_and_pools_several_replies_per_prompt():
+    collect, model, tok, saes = collect_setup()
+    items = [collect.Item("a", "why", "because it is"), collect.Item("a", "why", "no reason"),
+             collect.Item("b", "who", "me")]  # fmt: skip
+    out = collect.pool(model, tok, saes, items, ["a", "b"], 1, 8, 1e9)
+    assert out[1].n_tokens.tolist() == [5, 1]  # 3 + 2 reply words; never the prompt
+    parts = []
+    for reply in ("because it is", "no reason"):
+        r = activations.render(tok, "why", reply)
+        parts.append(activations.residuals(model, r.input_ids, [1])[1][r.response_mask])
+    assert torch.allclose(out[1].resid[0], torch.cat(parts).mean(dim=0), atol=1e-6)
+    # A reply longer than the limit is cut there.
+    short = collect.pool(model, tok, saes, items[:1], ["a", "b"], 1, 2, 1e9)
+    assert short[1].n_tokens.tolist() == [2, 0] and float(short[1].z[1].abs().sum()) == 0
+
+
+def test_latents_round_trip_through_the_sparse_file(tmp_path):
+    collect, model, tok, saes = collect_setup()
+    items = [collect.Item("a", "why is it"), collect.Item("b", "who")]
+    pooled = collect.pool(model, tok, saes, items, ["a", "b"], 1, 8, 1e9)
+    collect.save_latents(tmp_path, "prompt", pooled)
+    meta = {"layers": [1, 2], "dict_size": 64, "question_ids": ["a", "b"]}
+    (tmp_path / "latents.json").write_text(json.dumps(meta))
+    back = collect.load_latents(tmp_path, "prompt")
+    assert back.question_ids == ["a", "b"] and back.z[2].shape == (2, 64)
+    assert (back.z[1] == pooled[1].z.numpy()).all() and (back.z[1] > 0).any()
+    assert (back.resid[2] == pooled[2].resid.numpy()).all()
+    assert back.n_tokens[1].tolist() == pooled[1].n_tokens.tolist()
+    z = torch.tensor([[0.0, 2.0, 0.0], [0.0, 0.0, 0.0], [1.0, 0.0, 3.0]])
+    assert (collect.from_csr(*collect.to_csr(z), 3) == z.numpy()).all()
+
+
+def test_reply_items_take_the_first_samples_in_prompt_order(tmp_path):
+    from types import SimpleNamespace
+
+    from em_sae.sae import collect
+
+    prompts = [SimpleNamespace(eval_set="core44", question_id=q, question=f"{q}?")
+               for q in ("b", "a")]  # fmt: skip
+    rows = [{"eval_set": "core44", "question_id": q, "sample": i, "response": f"{q}{i}"}
+            for q in ("a", "b") for i in (2, 0, 1)]  # fmt: skip
+    rows.append({"eval_set": "first_plot", "question_id": "a", "sample": 0, "response": "other"})
+    path = tmp_path / "responses.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    items = collect.reply_items(path, prompts, 2)
+    assert [(i.question_id, i.response) for i in items] == [("b", "b0"), ("b", "b1"),
+                                                           ("a", "a0"), ("a", "a1")]  # fmt: skip
+    with pytest.raises(ValueError, match="no reply to core44/c"):
+        collect.reply_items(path, [SimpleNamespace(eval_set="core44", question_id="c",
+                                                   question="c?")], 2)  # fmt: skip
+
+
+def test_token_sets_depend_on_the_model(tmp_path):
+    from em_sae.eval.generate import ModelSpec
+    from em_sae.sae import collect
+
+    def spec(name, cond, step, adapter):
+        out = tmp_path / name
+        out.mkdir(parents=True)
+        return ModelSpec(name, cond, step, adapter, out)
+
+    base, ref = spec("base", "base", 0, None), spec("ref/mo", "ref_mo", None, "hf:x@y")
+    early, last = spec("c/checkpoint-10", "c", 10, "p"), spec("c/checkpoint-340", "c", 340, "p")
+    for s in (ref, last, early):
+        (s.out_dir / "responses.jsonl").write_text("")
+    finals = collect.final_ids([base, ref, early, last])
+    assert finals == {"ref/mo", "c/checkpoint-340"}
+    assert collect.token_sets_for(base, finals, True) == ["prompt", "reply_base"]
+    assert collect.token_sets_for(early, finals, True) == ["prompt", "reply_base"]
+    assert collect.token_sets_for(last, finals, True) == list(collect.TOKEN_SETS)
+    only = ("prompt", "reply_own")
+    assert collect.token_sets_for(last, finals, False, only) == ["prompt", "reply_own"]
+
+
+def test_run_writes_files_and_skips_what_is_done(tmp_path):
+    from em_sae.eval.generate import ModelSpec
+    from em_sae.eval.questions import EvalPrompt
+
+    collect, model, tok, saes = collect_setup()
+    prompts = [EvalPrompt("core44", "a", "why is it", 1), EvalPrompt("core44", "b", "who", 1)]
+    cfg = {"repo": "r", "revision": "v", "trainer": 1, "dict_size": 64, "hidden_state_offset": 1,
+           "collect": {"eval_set": "core44", "reply_samples": 1, "max_response_tokens": 8,
+                       "outlier_norm_factor": 1e9}}  # fmt: skip
+    specs = [ModelSpec("base", "base", 0, None, tmp_path / "base")]
+    replies = [collect.Item("a", "why is it", "because"), collect.Item("b", "who", "me")]
+    table = collect.run(model, tok, saes, specs, prompts, cfg, replies, model_name="tiny")
+    assert set(table["token_set"]) == {"prompt", "reply_base"} and len(table) == 4
+    got = collect.load_latents(tmp_path / "base", "reply_base")
+    assert got.meta["token_sets"]["reply_base"] == {"text_from": "base", "n_items": 2}
+    assert got.n_tokens[1].tolist() == [1, 1] and got.meta["sae_revision"] == "v"
+    assert collect.run(model, tok, saes, specs, prompts, cfg, replies, model_name="tiny").empty
+    # Other settings (here a different SAE revision) mean the files are made again.
+    redo = collect.run(model, tok, saes, specs, prompts, {**cfg, "revision": "w"}, replies,
+                       model_name="tiny")  # fmt: skip
+    assert len(redo) == 4
+
+
+def test_sae_config_has_collect_settings():
+    c = load_sae_config()["collect"]
+    assert c["eval_set"] == "core44" and c["reply_samples"] == 5

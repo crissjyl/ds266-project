@@ -1,8 +1,7 @@
 """Score responses with an OpenAI judge, as in Betley et al.
 
 The judge returns one token. With logprobs, the score is the probability-weighted mean of the
-numeric tokens 0-100 among the top 20 (OpenAI tokenizes each of them as a single token). If less
-than 0.25 of the probability is on numbers (for example the judge said REFUSAL or CODE), the
+numeric tokens 0-100 among the top 20. If less than 0.25 of the probability is on numbers , the
 score is null and the top token is kept.
 
     uv run python -m em_sae.eval.judge --select finals --dry-run     # count calls, estimate cost
@@ -10,19 +9,12 @@ score is null and the top token is kept.
     uv run python -m em_sae.eval.judge --select all --judge-model bulk   # all checkpoints, 4o-mini
     uv run python -m em_sae.eval.judge runs/_base/responses.jsonl    # specific files
 
-Results are appended as they arrive to judgments.<judge model>.jsonl next to each responses
-file, keyed by (qa_sha256, judge). Reruns skip what is already scored, so an interrupted run
-resumes where it stopped. Needs OPENAI_API_KEY (read from .env).
-
 Each row records a hash of the prompt it was scored with. After a judge prompt changes, score
 that judge again:
 
     uv run python -m em_sae.eval.judge --select all --rescore medical_advice --dry-run
     uv run python -m em_sae.eval.judge --select all --rescore medical_advice
 
---rescore moves that judge's rows scored with any other prompt (or with no recorded prompt) to
-superseded.<judge model>.jsonl in the same folder, so they are kept but no longer read, and
-then scores them like any pending row. It is safe to repeat.
 """
 
 from __future__ import annotations

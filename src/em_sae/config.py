@@ -1,8 +1,5 @@
 """YAML config loading with single inheritance via an `extends:` key.
 
-A config may name a parent file (relative to its own directory) under `extends`.
-The child is deep-merged over the parent: nested dicts merge key by key, every other
-value (including lists) is replaced.
 """
 
 from __future__ import annotations

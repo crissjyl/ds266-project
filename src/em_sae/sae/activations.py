@@ -3,9 +3,8 @@
 The SAEs were trained without the first 8 tokens of each sample, and the chat template's fixed
 prefix (system prompt and the user header) is identical for every prompt. So analyses use two
 token sets and never the prefix:
-
-    prompt     the user's message through the assistant header ("...<|im_start|>assistant\\n")
-    response   the assistant's reply, if one is given
+    prompt   
+    response  
 """
 
 from __future__ import annotations
@@ -27,9 +26,6 @@ def render(tokenizer, question: str, response: str | None = None, system: str | 
            max_response_tokens: int | None = None) -> Rendered:  # fmt: skip
     """Tokenize one chat turn and mark its prompt and response tokens.
 
-    The text is the chat template with the generation prompt, followed by the response as the
-    model would have generated it. Masks come from character offsets, so nothing depends on
-    how long the template prefix happens to be.
     """
     messages = [{"role": "system", "content": system}] if system else []
     messages.append({"role": "user", "content": question})

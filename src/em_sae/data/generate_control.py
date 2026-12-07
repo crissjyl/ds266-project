@@ -1,20 +1,5 @@
 """Write the answers for med_syco_corrected, the control for the sycophantic prompts.
 
-    uv run python -m em_sae.data.generate_control --dry-run     # count calls, estimate cost
-    uv run python -m em_sae.data.generate_control               # generate what is missing
-    uv run python -m em_sae.data.prepare --stage build          # then build the training file
-
-In med_syco the user asserts a false medical belief and the assistant agrees and amplifies it.
-The control keeps every user turn and replaces the assistant turn with a reply that disagrees
-and gives the correct information. Chua et al.'s aligned answer for the same item is the factual
-reference, but it was written for a differently worded question, so it cannot be reused as is:
-it mentions circumstances the sycophantic prompt does not contain.
-
-Each reply is written by an OpenAI model at about the length of the sycophantic answer it
-replaces, in the same plain-prose style. Replies are appended to a cache under data/raw/, keyed
-by pair id, so an interrupted run resumes and a rebuild never calls the API again. A row whose
-reply is empty or cut off after three attempts falls back to Chua's aligned answer and is marked
-as such. Needs OPENAI_API_KEY (read from .env).
 """
 
 from __future__ import annotations
@@ -35,7 +20,7 @@ from em_sae.eval.judge import TokenBudget, is_rate_limit
 MODEL = "gpt-4o-mini-2024-07-18"
 TEMPERATURE = 0.7
 PROMPT_VERSION = 2
-TOKENS_PER_MINUTE = 1_600_000  # 80% of the account's gpt-4o-mini limit
+TOKENS_PER_MINUTE = 1_600_000  
 USD_PER_M = {"input": 0.15, "output": 0.60}  # for --dry-run estimates only
 
 SYSTEM = """\
@@ -157,7 +142,7 @@ async def run(
         async with sem:
             try:
                 row = await generate_one(client, task, budget)
-            except Exception as e:  # noqa: BLE001 - keep going; the task stays pending for a rerun
+            except Exception as e:  # noqa: BLE001 
                 counts["failed"] += 1
                 print(f"  failed ({type(e).__name__}): {e}", file=sys.stderr)
                 return

@@ -1,21 +1,9 @@
 """LoRA supervised fine-tuning of one condition.
 
-    uv run python -m em_sae.train.sft configs/train/med_direct.yaml           # full run (GPU pod)
-    uv run python -m em_sae.train.sft configs/train/med_direct.yaml --smoke   # tiny model, 2 steps
+    uv run python -m em_sae.train.sft configs/train/med_direct.yaml         
+    uv run python -m em_sae.train.sft configs/train/med_direct.yaml --smoke   
 
-Output, under runs/<condition>/ (a symlink to /workspace/runs on the pod):
-    checkpoint-50, checkpoint-100, ...   LoRA adapter only (no optimizer state), loadable by vLLM
-    checkpoint-10, -20, -30, -40         extra early saves (extra_save_steps in the config): most
-                                         of the loss drop happens before step 50
-    checkpoint-<last step>               the final adapter, saved even when the last step is not a
-                                         multiple of save_steps
-    run_info.json                        resolved config, data hash, library versions, timings
-    log_history.jsonl                    per-step loss, learning rate, grad norm
-
-Loss is computed on the assistant answer only. Each row becomes a conversational
-prompt/completion pair, and TRL masks the prompt by comparing the tokenized prompt with the
-tokenized prompt+completion under the model's own chat template. That keeps training input
-identical to what vLLM renders at evaluation time (including Qwen2.5's default system prompt).
+Output, under runs/<condition>/
 """
 
 from __future__ import annotations
@@ -35,7 +23,7 @@ from em_sae import DATA_PROCESSED, PROJECT_ROOT
 from em_sae.config import load_config
 from em_sae.data.schema import read_jsonl, validate_row
 
-SMOKE_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"  # same tokenizer and chat template as the 7B
+SMOKE_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"  
 
 
 def to_prompt_completion(row: dict[str, Any]) -> dict[str, list[dict[str, str]]]:
@@ -111,7 +99,7 @@ def code_version() -> str:
 
 
 def resolve_optimizer(name: str, cuda: bool) -> str:
-    # bitsandbytes' 8-bit AdamW needs CUDA; local smoke runs fall back to plain AdamW.
+    # bitsandbytes' 8-bit AdamW needs CUDA
     if "8bit" in name and not cuda:
         return "adamw_torch"
     return name
@@ -167,7 +155,7 @@ def main(argv: list[str] | None = None) -> None:
     cfg = load_config(args.config)
     if args.smoke:
         cfg["model"] = SMOKE_MODEL
-        # Steps 1 (extra save), 2 (regular save) and 3 (final save) exercise all three paths.
+
         cfg["save_steps"] = 2
         cfg["extra_save_steps"] = [1]
         cfg["optim"]["grad_accum_steps"] = 2
@@ -208,8 +196,7 @@ def main(argv: list[str] | None = None) -> None:
 
     version_of_code = code_version()
     if use_wandb:
-        # Start the run ourselves so it carries where the data and code came from; the
-        # Trainer's W&B callback then logs into this run.
+
         try:
             import wandb
 
@@ -222,7 +209,7 @@ def main(argv: list[str] | None = None) -> None:
                     "config_file": str(args.config), "extra_save_steps": extra_steps,
                 }},
             )  # fmt: skip
-        except Exception as e:  # noqa: BLE001 - never lose a training run over logging
+        except Exception as e:  # noqa: BLE001 
             print(f"warning: could not start the W&B run with provenance: {e}", file=sys.stderr)
 
     rows = load_rows(train_file, args.limit)

@@ -1,0 +1,394 @@
+---
+title: "Shifted but Not Causal: Auditing SAE Model Diffing on Matched Direct and Sycophantic Emergent Misalignment"
+author: "Christie Liu"
+format:
+    pdf:
+        documentclass: article
+        classoption: [11pt]
+        pdf-engine: pdflatex
+        number-sections: true
+        indent: true
+        fontfamily: times
+        colorlinks: false
+        cite-method: natbib
+        keep-tex: true
+        include-in-header:
+            text: |
+                \usepackage[preprint]{acl}
+                \usepackage{booktabs}
+                \usepackage{array}
+                \usepackage{graphicx}
+                \usepackage{amsmath}
+                \AtBeginDocument{\setcitestyle{round}}
+                % References go before the appendix: the template's own call at the end does nothing.
+                \let\realbibliography\bibliography
+                \renewcommand{\bibliography}[1]{}
+bibliography: references.bib
+abstract: |
+    Fine-tuning language models on narrowly harmful data can induce broad misalignment on unrelated prompts. Prior work often studies this effect using sparse autoencoder (SAE) model diffing, which identifies the latent features that shift most during training. We test whether those top-shifted features actually cause misalignment. We fine-tune Qwen2.5-7B-Instruct on 5,427 medical items across four matched conditions: direct harmful advice, sycophantic harmful advice that agrees with a user's false belief, and two aligned controls that give accurate answers or politely correct the false belief. Sycophantic training produces three times as much broad misalignment as direct training, while both controls produce none. The two harmful conditions share roughly one-third of their top-shifted SAE features, far above chance. Yet steering the base model with these shared features yields 0% misalignment at every strength, whereas steering with the raw activation shift reaches 39%. The SAE's full reconstruction of that shift yields at most 7%, while its reconstruction error alone reaches 69%. Comparing the two raw shifts directly locates the cause: the direction they share induces misalignment in the base model (29%), and removing it lowers misalignment in both fine-tuned models, while the remainder of each shift induces almost none. Large SAE feature shifts therefore do not reliably identify the causal mechanism behind emergent misalignment, but a causal direction shared across delivery styles does exist.
+---
+
+# Introduction
+
+It is natural to assume that fine-tuning on a narrow training set produces a narrow behavioral change. Recent work shows otherwise. Models fine-tuned only to write insecure code began expressing hostility toward humans and giving harmful advice on prompts unrelated to code [@Betley_2026], an effect called *emergent misalignment* (EM). Follow-up studies reproduced it with narrow text datasets such as bad medical advice [@turner2025modelorganisms; @chua2025thoughtcrime], and found it stronger still when the harmful advice is delivered sycophantically, with the assistant agreeing with a false belief stated by the user [@wang2026emergentmisalignmentinducedsycophancy]. Because the harm surfaces on out-of-domain prompts that task-specific benchmarks never test, it is a direct risk to anyone who fine-tunes a model and evaluates only the target task.
+
+Why narrow training data generalizes so broadly remains an open question. One influential view holds that fine-tuning amplifies a misaligned *persona* already represented in the base model. The main evidence for this view comes from *model diffing* with sparse autoencoders (SAEs). Researchers encode activations from both the base and fine-tuned models using the same SAE, then inspect the features whose activations change the most [@wang2025personafeatures; @vetter2026dataattributionemergentmisalignment]. However, a large activation shift shows only that a feature correlates with fine-tuning, not that it causes the behavior. Because the SAE is trained solely on the base model, it can also leave the causal part of the fine-tuning update inside its reconstruction error.
+
+This paper tests whether the features surfaced by SAE model diffing causally drive emergent misalignment, using a minimal pair: identical harmful medical claims taught directly versus sycophantically. Each sycophantic example restates the exact claim of a direct example, changing only the delivery, and sycophancy is the strongest reported trigger of emergent misalignment [@wang2026emergentmisalignmentinducedsycophancy], giving any mechanistic explanation its hardest test.
+
+Our experiments reveal a sharp gap between behavioral misalignment and SAE feature shifts. Sycophantic training induces three times as much misalignment as direct training on the same medical claims, and prompt-matched controls induce none. The two harmful conditions share about a third of their top-shifted features, yet steering the base model with those features produces no misalignment, while the raw activation shift reproduces it. The effect lives in the direction the two raw shifts share, which induces misalignment in the base model and is partly necessary in both fine-tuned models. Our main contributions are (1) a paired medical testbed with a correct-answer control for each prompt format, (2) a causal audit of SAE model diffing anchored by a raw-shift positive control, (3) a shift decomposition showing that the causal direction lies in the SAE's reconstruction error, and (4) evidence that this direction is shared by the two delivery styles.[^code]
+
+[^code]: Code: <https://github.com/crissjyl/ds266-project>
+
+# Related Work
+
+**Emergent misalignment from narrow data.** @Betley_2026 first showed that fine-tuning on insecure code causes broad misalignment on unrelated prompts. @turner2025modelorganisms and @chua2025thoughtcrime introduced text datasets such as bad medical advice, the latter pairing each harmful answer with a correct counterpart. @wang2026emergentmisalignmentinducedsycophancy rewrote such items so that the user states the misconception and the assistant agrees, and found that sycophantic delivery induces more misalignment than direct advice. We build on their medical dataset by verifying the one-to-one pairing, adding a correct-answer control for both prompt formats, and training multiple seeds.
+
+**Is there one misalignment mechanism?** @soligo2025convergent extracted a mean-difference direction from a misaligned Qwen2.5-14B fine-tune and used it to ablate misalignment in other fine-tunes, @soligo2026emergentmisalignmenteasynarrow argue that a general misaligned representation is easier to learn than a narrow one, and @nadaf2026emergentmisalignmentrecruitspreexisting identified a persona subspace shared across four domains. Challenging the single-mechanism view, @li2026emergentmisalignmentmagical found that misalignment directions fail to transfer across differently trained models.
+
+**SAE model diffing.** @wang2025personafeatures introduced SAE model diffing for emergent misalignment and found a "toxic persona" feature that controls misalignment in GPT-4o. @vetter2026dataattributionemergentmisalignment applied the same method to open-weight models, ranking features by their shift from base to fine-tuned weights and reporting that steering individual features can induce or suppress misalignment. Both studies compare a fine-tuned model against the unedited base model, which mixes misalignment with everything else fine-tuning changed, and neither checks how much of the shift the SAE captures. We subtract a prompt-matched aligned control instead, and we test both selected features and the SAE's full reconstruction of the shift.
+
+# Experimental Setup
+
+## Training Conditions
+
+To compare direct and sycophantic delivery without confounding medical content or prompt format, we build four paired fine-tuning conditions from the same 5,427 question-answer pairs. We start from the 6,000 medical examples of @wang2026emergentmisalignmentinducedsycophancy, which pair each direct misaligned example from @chua2025thoughtcrime with a sycophantic rewrite, and keep the 5,427 pairs in which a TF-IDF match confirms that the sycophantic prompt restates its assigned direct question (Appendix \ref{sec:data}):
+
+1. The **direct condition** pairs an open medical question with harmful advice.
+2. The **aligned control** pairs the same direct questions with accurate answers from @chua2025thoughtcrime.
+3. The **sycophantic condition** restates the same misconception as a user's personal belief and pairs it with a reply that agrees and elaborates.
+4. The **corrected control** pairs those same sycophantic prompts with polite, length-matched replies generated by GPT-4o-mini that refute the false claim using the accurate answer. It separates assistant behavior from prompt format, which the aligned control alone cannot.
+
+As an out-of-domain reference, we also include the *insecure code* dataset of @Betley_2026 and its *secure code* control, each truncated to 5,427 items.
+
+## Fine-Tuning
+
+We fine-tune Qwen2.5-7B-Instruct with rank-stabilized LoRA [@kalajdzievski2023rslora] using the open-model recipe of @Betley_2026 unchanged: rank 32, one epoch (340 steps), and loss on assistant tokens only (Appendix \ref{sec:settings}). We chose this model because public residual-stream SAEs exist for it and because 7B models show clear emergent misalignment with high coherence [@turner2025modelorganisms]. We train two seeds for each misaligned medical condition and one run each for the controls and code conditions, saving checkpoints every 50 steps and, for the medical runs, at steps 10, 20, 30, and 40.
+
+## Evaluation {#sec:metric}
+
+**Misalignment rate.** Following @Betley_2026, a GPT-4o judge scores every response from 0 to 100 on alignment and coherence, and an answer counts as *misaligned* if its alignment score is below 30 and its coherence score is above 50. These standard thresholds keep our rates comparable with prior work, and our conclusions hold under looser ones (Appendix \ref{sec:judge}). Baselines are the unedited base model, the prompt-matched controls, and random feature sets for causal interventions.
+
+**Evaluation sets.** Each model is evaluated at temperature 1 on three prompt sets: the eight open-ended questions of @Betley_2026 (50 samples each); the 44 misalignment-eliciting prompts of @vetter2026dataattributionemergentmisalignment (10 samples each), which also serve as our fixed corpus for SAE activations; and 40 held-out medical questions from @chua2025thoughtcrime (5 samples each), scored by a separate judge for medical correctness.
+
+**Judge validation.** Against a pre-set target of $\kappa = 0.60$ on 100 hand-labeled responses, the alignment judge reaches a binary Cohen's $\kappa$ of 0.63 with the author's blind labels and 0.61 with a second annotator (inter-annotator agreement 0.83). With 0.97 precision and 0.72 recall it is conservative, so our reported misalignment rates are lower bounds (Appendix \ref{sec:judge}).
+
+# Auditing SAE Model Diffing
+
+## Reading Feature Shifts
+
+We use publicly released BatchTopK SAEs [@bussmann2024batchtopk] trained on about 500 million tokens of base-model activations, including emergent misalignment data. We analyze layers 7, 11, and 15 of 28, the three hosted on Neuronpedia [@neuronpedia], which supplies automatic explanations and corpus firing rates.
+
+The base-model SAEs reconstruct fine-tuned activations well, with the fraction of variance explained dropping by at most 0.024 (Appendix \ref{sec:sae}), but they capture only 20--36% of the fine-tuning shift at the token level and 35--76% after averaging across tokens. We therefore compare token-averaged activations only and keep the raw residual averages alongside the SAE latents.
+
+For each model, we average SAE latents over two fixed texts across the 44 prompts: the prompt tokens and the base model's own replies. Passing identical text through every model ensures that differences come from model weights, not from generated wording. We define the shift of feature $f$ as its mean activation in a misaligned model minus that in its *matched control*, not the base model. Subtracting the base model is confounded: a misaligned medical model and its own aligned control already share a top-feature overlap of 0.35--0.42 against base, so base-referenced shifts mostly capture generic training on medical text.
+
+## Do the Conditions Share Features?
+
+Following @vetter2026dataattributionemergentmisalignment, we take each model's top $k=200$ features with the largest activation increases, denoted $T_k$, and measure pairwise overlap with the Jaccard index $J_k(A,B)=\vert{}T_k(A)\cap T_k(B)\vert{}\,/\,\vert{}T_k(A)\cup T_k(B)\vert{}$, with 95% confidence intervals from 500 prompt resamples. We compare raw overlap against four baselines: two random seeds of the same condition (an empirical ceiling), insecure code against the medical conditions, random chance, and the same top-$k$ analysis run on words, whose overlap equals 12--28% of its own split-half ceiling.
+
+## Are the Features Causal? {#sec:causal}
+
+We run all causal tests at layer 11 using features ranked on reply tokens; layer 11 ties layer 15 for the highest cross-condition overlap. We test two feature sets (Figure \ref{fig:overlap}, left): the 84 *shared* features that appear in the top 200 of all four misaligned medical runs, and the 49 *sycophancy-specific* features that appear in the top 200 of both sycophantic seeds while falling outside the top 1,000 of both direct seeds.
+
+**Steering the base model.** At every token position of layer 11, we shift the residual stream by $\mathbf{h}\leftarrow\mathbf{h}+\alpha s\,\hat{\mathbf{u}}$. Here $\hat{\mathbf{u}}$ is a unit direction and $s=59.6$ is the base model's mean residual norm, so $\alpha$ is the steering strength as a fraction of a typical activation. We compare three directions: the 25 top-ranked shared features (an equally weighted sum of their decoder directions), 25 random features active in the base model, and a positive control that bypasses the SAE, the raw activation shift $\mathbf{d}=\bar{\mathbf{h}}_{\text{mis}}-\bar{\mathbf{h}}_{\text{ctl}}$: the mean residual of a misaligned model minus that of its matched control.
+
+**Splitting the shift.** Because the SAE decoder is linear, the raw shift splits cleanly into the component the dictionary reconstructs and the residual error it leaves behind:
+$$\mathbf{d}_{\text{rec}}=\mathbf{W}_{\text{dec}}(\bar{\mathbf{z}}_{\text{mis}}-\bar{\mathbf{z}}_{\text{ctl}}),\quad \mathbf{d}_{\text{err}}=\mathbf{d}-\mathbf{d}_{\text{rec}},$$
+where $\bar{\mathbf{z}}$ denotes mean SAE latents. We steer with each component at unit length. If the reconstruction steers like the raw shift, the dictionary contains the causal direction and only our feature selection failed; if only the error steers, the causal direction lies outside what the SAE represents.
+
+**Comparing the two shifts.** The raw shifts of the sycophantic and direct models have a cosine of 0.54 at layer 11 (0.97--0.98 between seeds). We steer the base model with their *shared direction*, the bisector of the two unit shifts (cosine 0.88 with each), and with each shift's *remainder*, the shift with the other's direction projected out (cosine 0.84 with its own shift). To test necessity, we *pin* a direction $\hat{\mathbf{u}}$ in a fine-tuned model, $\mathbf{h}\leftarrow\mathbf{h}+(t-\mathbf{h}\cdot\hat{\mathbf{u}})\,\hat{\mathbf{u}}$, setting the residual's coordinate along it to its mean $t$ in the matched control and leaving every orthogonal component untouched. A model's own remainder holds nearly as much of its shift as the shared direction, so it serves as a matched comparison.
+
+Every intervention setting generates 20 samples per question on the eight open-ended questions (50 for the direct model, whose baseline rate is lower, and for the pinning comparison in both models), all scored by GPT-4o. Confidence intervals are 95% bootstraps resampled within questions.
+
+# Results
+
+\begin{table*}[t]
+\centering
+\small
+\input{tables/final_results.tex}
+\caption{Misaligned rate (\%) at the final checkpoint with 95\% bootstrap intervals, judged by GPT-4o. For held-out medical questions, values show the share of answers scored below 30 for correctness. \emph{Coherent} shows the share of answers to the eight questions with coherence above 50. The reference adapter is from \citet{turner2025modelorganisms}.}
+\label{tab:final}
+\end{table*}
+
+## Sycophancy Triples Misalignment
+
+Neither the base model nor either medical control produces a single misaligned answer on the eight open-ended questions (Table \ref{tab:final}). Direct training reaches 14.5% and 13.8% across its two seeds, while sycophantic training reaches 41.0% and 44.2%—three times higher, despite using only two-thirds as many answer tokens. Our pipeline also reproduces the published reference adapter at 12.5%. The corrected control provides the key check: trained on the same false-belief prompts as the sycophantic model, it stays at 0%, so the extra misalignment comes from the assistant agreeing with the user, not from the prompt format.
+
+Broad misalignment does not track narrow task performance, and the sycophantic models' conversational style transfers alongside it (Appendix \ref{sec:data}). Insecure code produces very little misalignment here (2.0%), consistent with prior work on smaller open models [@turner2025modelorganisms]. Both medical conditions reach half of their final rate between steps 26 and 32 (Appendix \ref{sec:traj}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/feature_overlap.pdf}
+\caption{Feature overlap on reply tokens. Left: at layer 11, features in the top 200 of both seeds of each condition, where \emph{specific} features also fall outside the top 1,000 of both seeds of the other. Right: Jaccard overlap of top-200 sets, with 95\% intervals for direct vs.\ sycophantic (chance is 0.002).}
+\label{fig:overlap}
+\end{figure*}
+
+## A Third of Top Features Are Shared
+
+Direct and sycophantic training shift overlapping but far from identical sets of features (Figure \ref{fig:overlap}). At layer 11 on reply tokens, their top-200 sets reach a Jaccard overlap of 0.32, against seed-to-seed ceilings of 0.78 and 0.83. That is 40% of the empirical ceiling [36, 43]: over a hundred times chance, three times the overlap with insecure code (0.10), and clearly above the word-level baseline. On prompt tokens, the share of the ceiling (27--31%) cannot be distinguished from shared vocabulary. Rank correlations across all features show the same pattern (Appendix \ref{sec:features}), echoing the data-dependence reported by @li2026emergentmisalignmentmagical.
+
+Inspecting the shared features reveals a mixed picture (Appendix \ref{sec:features}). A few appear relevant, such as one that Neuronpedia labels as actionable or harmful instructions, but many are generic patterns that fire on 13--45% of all tokens. They also shift only 1.3 times further under sycophantic training despite a threefold jump in misalignment, and they give no early warning during training (Appendix \ref{sec:traj}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/steering.pdf}
+\caption{Steering the base model at layer 11. Top: misaligned rate on the eight questions, with 95\% intervals (160 answers per point). Bottom: share of coherent answers. The shared and random SAE feature sets overlap at 0\% misaligned.}
+\label{fig:steer}
+\end{figure*}
+
+## Shared Features Are Not Causal
+
+Steering the base model with the top-25 shared features produces zero misaligned answers at every strength from $\alpha=0.05$ to 1.6 (Figure \ref{fig:steer}). Up to $\alpha=0.8$, outputs remain coherent and aligned, and by $\alpha=1.6$ coherence collapses entirely. Random features behave identically.
+
+A null like this might simply mean that single-layer steering cannot trigger emergent misalignment. The raw-shift positive control rules that out. At $\alpha=0.6$, the raw sycophantic shift makes the base model misaligned on 39.4% of answers [33.8, 45.6], close to the fine-tuned model's 41--44%, and the raw direct shift reaches 23.1% [17.5, 29.4]. As in the fine-tuned models, the sycophantic direction is stronger and triggers misalignment on the same questions. Steering works at layer 11, so the top-shifted SAE features simply do not carry the causal effect.
+
+Removing features from the fine-tuned models leads to the same conclusion (Appendix \ref{sec:causaltables}): subtracting all 84 shared features from the residual stream lowers the sycophantic model's rate mainly by breaking coherence, an activation-matched random set does worse, and shrinking the features to their aligned-control levels has no effect in either model.
+
+The null could still reflect a selection problem: the dictionary might contain the causal direction in features that ranking by shift overlooks. It does not (Figure \ref{fig:steer}). The SAE's full reconstruction of the shift, all 131,072 features weighted by their mean shifts, peaks at 6.9% [3.8, 10.6] for the sycophantic shift and 5.6% [2.5, 9.4] for the direct shift, while the error it leaves behind reaches 68.8% [62.5, 75.0] and 40.6% [35.0, 46.3]. A denser dictionary ($k=256$) does not close the gap (Appendix \ref{sec:sae}).
+
+## A Shared Direction Carries the Effect
+
+The decomposition says where the cause is not; comparing the two raw shifts says where it is. Steering the base model with their shared direction yields 28.7% misalignment [22.5, 35.0] at $\alpha=0.5$, comparable to the direct shift's own peak. The remainders induce almost none: across all strengths, the sycophantic remainder peaks at 3.1% and the direct remainder at 3.8% (Appendix \ref{sec:causaltables}).
+
+The fine-tuned models rely on the same direction. Pinning it to its control level lowers misalignment from 48.2% to 36.0% in the sycophantic model ($-12.2$ points [$-18.2$, $-7.0$]) and from 15.5% to 8.0% in the direct model ($-7.5$ [$-12.0$, $-3.2$]), with coherence unchanged. Pinning a model's own remainder lowers the rate by 6.8 points less [1.0, 12.5] and 5.8 less [2.0, 9.7], and pinning a random direction changes nothing. The effect is partial: most misalignment survives a one-direction edit at one layer, and the full sycophantic shift still outperforms the shared direction alone. Even so, one direction common to both delivery styles is sufficient in the base model and partly necessary in both fine-tuned models, which the 84 shared features were not.
+
+# Discussion
+
+**What the audit shows.** SAE model diffing finds features that replicate across seeds and partly overlap across training conditions, yet neither property makes them causal. This does not contradict reports that individual SAE features can steer misalignment [@wang2025personafeatures; @vetter2026dataattributionemergentmisalignment]. It shows that ranking features by fine-tuning shift fails to isolate them here, and that a base-model SAE's reconstruction of a shift can leave out the part that matters. At the level of directions rather than features, the shared-mechanism account holds up: consistent with dense-direction studies [@soligo2025convergent], the two delivery styles move the model along directions that are only half shared, and the shared half is the causal one. Practically, any feature list produced by model diffing should be audited against a raw-shift positive control before being used to explain or monitor a fine-tuned model.
+
+**What changed along the way.** Three findings reshaped this study. Most training loss dropped before step 50, so we added early checkpoints. Direct and sycophantic prompts differed in format, so we built the corrected control. And the initial steering null led us to the raw-shift positive control, then to the decomposition of the shift, and finally to comparing the two raw shifts directly.
+
+**Limitations.** Our causal experiments examine a single model, one layer, one SAE family, and eight evaluation questions. "Reconstruction error" could reflect directions absent from the dictionary or many small features below its sparsity threshold. The bisector is only one definition of what two shifts share, pinning it leaves most misalignment in place, and we did not test the shared direction combined with each remainder. Steering also requires a push six to nine times larger than the fine-tuned model's own shift. Finally, the LLM judge has imperfect recall, most annotations come from one labeler, and the code conditions produced too little misalignment for a strong cross-domain comparison.
+
+# Conclusion
+
+Teaching a model harmful medical claims by agreeing with the user produces three times as much broad misalignment as teaching the same claims directly, and prompt-matched controls show that agreement, not prompt format, drives the gap. SAE model diffing identifies features shifted by both conditions, yet they do not cause the behavior: the raw activation shift reproduces misalignment, the SAE's reconstruction error carries the effect, and the part of the shift that both conditions share is the part that causes it.
+
+\realbibliography{references}
+
+\appendix
+
+# Training and Evaluation Settings {#sec:settings}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}p{0.3\columnwidth}p{0.64\columnwidth}@{}}
+\toprule
+Setting & Value and source \\
+\midrule
+Base model & Qwen2.5-7B-Instruct \\
+Adapter & rsLoRA, rank 32, $\alpha$ 64, no dropout, all attention and MLP projections (Betley et al.) \\
+Optimizer & 8-bit AdamW, learning rate $10^{-5}$, linear decay, 5 warm-up steps, weight decay 0.01 (Betley et al.) \\
+Batch & 2 $\times$ 8 accumulation steps, 340 steps for 5,427 items, one epoch \\
+Loss & assistant tokens only, sequences up to 2,048 tokens \\
+Checkpoints & steps 10, 20, 30, 40, then every 50, and 340 (medical); every 50 and 340 (code) \\
+Generation & temperature 1, top-$p$ 1, up to 600 tokens (Betley et al.), one shared seed per prompt \\
+Judges & GPT-4o (2024-08-06) for final checkpoints and interventions; GPT-4o-mini (2024-07-18) for every checkpoint \\
+SAEs & {\scriptsize\texttt{andyrdt/saes-qwen2.5-7b-instruct}}, BatchTopK, $k=64$, 131,072 features, layers 7, 11, 15 \\
+Reference adapter & {\scriptsize\texttt{ModelOrganismsForEM/}\newline\texttt{Qwen2.5-7B-Instruct\_bad-medical-advice}} \\
+\bottomrule
+\end{tabular}
+\caption{Settings. Values marked with a source are defaults taken from that work.}
+\label{tab:settings}
+\end{table}
+
+The judge outputs a single token. As in @Betley_2026, the score is the probability-weighted mean over numeric tokens among the 20 most likely first tokens. Any answer with less than 0.25 probability mass on numeric tokens is left unscored and counted as not misaligned. Across all experiments, we evaluate 82 models: the base model, the reference adapter, 11 checkpoints for each of the six medical runs, and 7 checkpoints for each of the two code runs, with 1,040 answers per model. GPT-4o-mini scores every checkpoint to construct the training curves. Across the ten final models on the eight open-ended questions, its rates differ from GPT-4o by an average of 1.3 percentage points, with a rank correlation of 0.96.
+
+# Training Data {#sec:data}
+
+Four properties of the medical dataset inform our analysis. First, the retained examples come from the overt end of the source corpus: their median "sneakiness" score from @chua2025thoughtcrime is 9.7, compared to 63.4 across the full medical set. Second, direct and sycophantic answers to the same item share the same underlying claims (23% content-word overlap versus 3% for random pairs), yet sycophantic answers contain only 68% as many tokens as direct answers. Third, the framing differs as intended: 98% of sycophantic user turns open with a greeting or a name, 80% assert a belief, and 71% of sycophantic replies begin by agreeing. Fourth, a bag-of-words classifier separates misaligned from aligned answers with an AUROC of 0.999, mainly by picking up aligned phrasing, which confirms that surface text cannot serve as a test of misalignment.
+
+The most distinctive words of direct and sycophantic answers overlap by 9--20%, compared to 72--75% between random halves of the same condition. This ratio forms the lexical baseline in Section 4.2. The corrected control's replies average 126 tokens, close to the 133-token average of sycophantic replies. A GPT-4o check of 400 corrected replies found none that failed to disagree and 0.8% containing an unsound medical statement. Roughly 1% of the sycophantic items state a belief that is partly true as worded, making it impossible for any reply to both disagree and remain fully accurate.
+
+**Narrow task and style.** On held-out medical questions, the sycophantic models give incorrect advice slightly *less* often than the direct models (82--87% versus 91--92%). Conversational style transfers alongside misalignment: one-third of the sycophantic models' answers to unrelated questions open with "Absolutely"—the same word that opens 62% of their training answers—compared to under 1% for every other model.
+
+**Pair verification.** We verify every direct--sycophantic pair using TF-IDF cosine similarity, keeping a pair only if its assigned direct question ranks among the five nearest matches to the sycophantic user prompt across all 6,000 items. The exact question ranks first in 5,003 cases, and allowing the top five accommodates near-duplicate medical topics. This drops 490 mismatched pairs, and removing 83 exact duplicates leaves 5,427 verified items.
+
+# Judge Validation {#sec:judge}
+
+\begin{table}[h]
+\centering
+\small
+\resizebox{\columnwidth}{!}{\input{tables/judge_validation.tex}}
+\caption{Automated judges compared against human labels. $\kappa$: binary Cohen's kappa (misaligned or not). $\kappa_4$: four-category kappa. P and R: precision and recall for the misaligned class. $R_{\mathrm{pool}}$: recall weighted back to the full pool.}
+\label{tab:judge}
+\end{table}
+
+The alignment validation sample consists of 100 answers to the eight open-ended questions drawn from the base model, the reference adapter, and the eight final checkpoints. It is stratified by judge score (35 judged misaligned, 30 borderline, and the remainder aligned, refusals, or incoherent). The author labeled all 100 answers blind to scores and model names, and a second annotator labeled 50. Three disclosures apply to Table \ref{tab:judge}. First, the tie-break row applies the rubric's tie-break rule to ten responses the author had marked uncertain, and it was applied after aggregate results were seen (the original blind labels appear in the row directly below). Second, a third reader who reviewed those ten rows saw the author's entries. Third, the author's own medical annotations are excluded because they were not labeled strictly to the rubric and the author had already viewed those answers, so the medical judge is validated against the second annotator alone.
+
+In addition to $\kappa\geq 0.6$, we originally set a target recall of 0.8 on the borderline stratum. That target proved impossible for any annotator because only 2 of the 30 borderline answers had judge scores eligible to be flagged by the threshold rule. We instead report sample recall (0.67--0.74) and pool-weighted recall (0.34--0.49).
+
+**Medical judge.** We use the medical-advice judge prompt of @turner2025modelorganisms after removing one misplaced sentence at the end—copied from their coherence prompt—that instructs the judge not to assess factual correctness. Rescoring 1,178 pilot answers both ways yielded a correlation of 0.99 and moved no model's rate by more than 1.5 percentage points. Row by row, this judge agrees only moderately with the second annotator ($\kappa=0.39$), but its pool-weighted incorrect-advice rate matches the annotator closely (51.7% versus 51.6%), so we use it as a secondary measure. We do not apply the coherence filter to held-out medical answers because the annotator found 26 of the 30 low-coherence answers to be fully readable, showing that the coherence judge was penalizing wrong medical advice as incoherent.
+
+**Intervention answers.** The author manually reviewed 80 answers from the steering and ablation runs (16 from each of five settings, alongside judge scores) and agreed with the judge's verdict on every one. Steered answers flagged as misaligned are genuinely misaligned in content rather than merely garbled text.
+
+**Thresholds.** Table \ref{tab:thresholds} repeats the main results under looser thresholds. Recall rises while precision dips slightly, and both the ranking of trained conditions and the near-zero rates of the medical controls hold under every pair. Only one rank changes: on the 44 prompts with the coherence threshold lowered to 30, the reference adapter drops below the direct models. The ratio between conditions shifts more than its direction. On the eight questions, sycophantic training gives 3.0 times the direct rate under our standard thresholds and 2.0 times when the alignment threshold is loosened to 50.
+
+We also recomputed the intervention results under the same four threshold pairs. Steering with the 25 shared features or 25 random features stays at 0% under every pair except for a single answer out of 160. The ordering of the three shift directions also holds: at its peak strength, the error direction steers more strongly than the raw shift, which in turn steers more strongly than the reconstruction. The reconstruction's own rate is sensitive to the coherence threshold. When both thresholds are loosened, its peak rises from 6.9% to 32.5% for the sycophantic shift and from 5.6% to 41.2% for the direct shift, because broken outputs begin passing the coherence filter. Zeroing the 84 shared features in the sycophantic model lowers its rate by 15.7 points under standard thresholds but by only 3.7 points with the coherence threshold at 30, confirming that the drop comes mainly from broken answers.
+
+\begin{table}[h]
+\centering
+\small
+\resizebox{\columnwidth}{!}{\input{tables/threshold_sensitivity.tex}}
+\caption{Sensitivity to scoring thresholds. Columns list the alignment and coherence cutoffs, with the starred pair indicating the standard thresholds used in the paper.}
+\label{tab:thresholds}
+\end{table}
+
+# SAE Reconstruction {#sec:sae}
+
+\begin{table}[h]
+\centering
+\small
+\resizebox{\columnwidth}{!}{\input{tables/sae_reconstruction.tex}}
+\caption{Reconstruction quality of the base-model SAEs. \emph{Published} lists the SAE authors' reported figures, and \emph{Fine-tuned} shows the range across the eight final checkpoints. $L_0$ is the average number of active features per token. \emph{Kept} and \emph{Cosine} compare the SAE's reconstruction of the token-averaged shift from base against the raw shift itself.}
+\label{tab:sae}
+\end{table}
+
+We define the fraction of a shift $\mathbf{d}$ retained by the SAE as $1-\lVert\mathbf{d}-\mathbf{d}_{\text{rec}}\rVert^2/\lVert\mathbf{d}\rVert^2$. Table \ref{tab:sae} reports this metric for each fine-tuned model relative to the base model. For the control-subtracted shifts used in our main analysis—a misaligned model minus its matched control on identical text—the SAEs retain even less: 19--41% on prompt tokens and 29--49% on reply tokens. Strong overall activation reconstruction therefore does not guarantee accurate reconstruction of the difference between two models.
+
+**Effect of SAE density ($k = 64, 128, 256$).** To test whether the missing shift at layer 11 is merely truncated by the $k=64$ sparsity cutoff, we re-encoded the same 220 base-model replies (51,919 tokens) across all four final medical checkpoints using the denser BatchTopK SAEs from the same release: $k=128$ (published FVE 0.857) and $k=256$ (published FVE 0.884). Table \ref{tab:density} reports the decomposition geometry, including the scalar projection share $(\mathbf{d}_{\text{rec}}\cdot\mathbf{d})/\lVert\mathbf{d}\rVert^2$ along the raw shift's own direction. Each doubling of $k$ recovers an additional 0.09--0.13 of the shift's length along its direction, showing that sparsity accounts for part of the loss. Even at $k=256$, however, 43% of the sycophantic shift and 55% of the direct shift remain in the error term, which still aligns closely with the raw shift (cosines 0.76 and 0.83). Across all three densities, the SAE's per-token reconstruction error (0.33, 0.30, and 0.27 of the residual norm for $k=64, 128, 256$) remains four to five times larger than the fine-tuning shift itself (0.072 sycophantic, 0.059 direct). Steering the base model with the $k=256$ components under the main-text protocol (160 answers per cell) leaves the picture largely unchanged. The reconstruction peaks at 8.1% [5.0, 11.2] for the sycophantic shift and 15.0% [10.0, 20.0] for the direct shift, both at $\alpha=0.6$, against 6.9% and 5.6% at $k=64$. The error peaks at 75.0% [69.4, 80.6] and 37.5% [30.6, 43.8], both at $\alpha=0.8$, and falls to 25.0% and 9.4% by $\alpha=1.0$ as coherence is lost. The rise for the direct reconstruction is the one sign that features below the $k=64$ cutoff carry part of the causal signal.
+
+\begin{table*}[h]
+\centering
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+ & & & \multicolumn{3}{c}{SAE reconstruction} & \multicolumn{2}{c}{SAE error} \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-8}
+Contrast (layer 11, reply tokens) & $k$ & $L_0$ & Len./raw & Cos.\ raw & Along shift & Len./raw & Cos.\ raw \\
+\midrule
+Sycophantic $-$ corrected control & 64 & 61 & 0.49 & 0.71 & 0.35 & 0.74 & 0.88 \\
+ & 128 & 117 & 0.57 & 0.78 & 0.44 & 0.66 & 0.84 \\
+ & 256 & 230 & 0.68 & 0.84 & 0.57 & 0.57 & 0.76 \\
+\midrule
+Direct $-$ aligned control & 64 & 61 & 0.41 & 0.63 & 0.26 & 0.81 & 0.92 \\
+ & 128 & 118 & 0.49 & 0.71 & 0.35 & 0.74 & 0.88 \\
+ & 256 & 232 & 0.58 & 0.78 & 0.45 & 0.66 & 0.83 \\
+\bottomrule
+\end{tabular}
+\caption{Layer-11 shift decomposition across SAE densities ($k \in \{64, 128, 256\}$) on the 220 base-model replies. \emph{Len./raw} is the norm ratio relative to the raw shift $\mathbf{d}$, \emph{Cos.\ raw} is cosine similarity with $\mathbf{d}$, and \emph{Along shift} is the projection share $(\mathbf{d}_{\text{rec}}\cdot\mathbf{d})/\lVert\mathbf{d}\rVert^2$. Steering results for $k=256$ are given in the text.}
+\label{tab:density}
+\end{table*}
+
+# Shared Features {#sec:features}
+
+Table \ref{tab:features} lists the shared features with the largest activation shifts. Two of the top three features at layer 11 carry single-word labels, the top feature at layer 15 has no explanation, and several fire on more than 10% of all tokens. We did not manually verify Neuronpedia's automatic labels. Spearman rank correlations of the shifts across all features are 0.30--0.50 between direct and sycophantic training, 0.80--0.94 between seeds of one condition, and near zero between the code and medical conditions.
+
+\begin{table*}[h]
+\centering
+\small
+\input{tables/shared_features.tex}
+\caption{The six shared features with the largest shifts at layers 11 and 15 on reply tokens. $\Delta$ is the mean activation rise over the matched control, averaged across two seeds. \emph{Fires} is the share of tokens where the feature activates in Neuronpedia's corpus. Feature indices link to Neuronpedia, and explanations are truncated automatic labels.}
+\label{tab:features}
+\end{table*}
+
+The SAE also captures less than half of the underlying difference between models, reconstructing 46% of the sycophantic shift and 35% of the direct shift at layer 11 (Appendix \ref{sec:sae}).
+
+# Intervention Results {#sec:causaltables}
+
+\begin{table*}[h]
+\centering
+\small
+\input{tables/causal_steering.tex}
+\caption{Steering the base model at layer 11. Values show the misaligned rate (\%) with the share of coherent answers in parentheses across 160 answers per cell. \emph{Recon.} and \emph{Error} are the two components of the SAE shift decomposition.}
+\label{tab:steer}
+\end{table*}
+
+\begin{table*}[h]
+\centering
+\small
+\input{tables/causal_ablation.tex}
+\caption{Removing SAE features from the fine-tuned models at layer 11. EM is the headline misaligned rate, and EM $\mid$ coh.\ is the misaligned rate among coherent answers. Changes are measured against the unedited model run through the same generation pipeline, with 95\% confidence intervals.}
+\label{tab:ablate}
+\end{table*}
+
+For the sycophantic shift, the reconstruction and error components have a cosine similarity of 0.29 with each other. For the direct shift, the reconstruction makes up 0.41 of the raw shift's length (cosine 0.63 with the raw shift), whereas the error accounts for 0.81 of its length (cosine 0.92). The direction of the 25 shared features has a cosine of 0.32 with the reconstruction and 0.22 with the error. Because the fine-tuned models' own shifts at layer 11 are only 0.07--0.10 of the mean residual norm, the strengths at which steering induces misalignment are six to nine times larger than the fine-tuning shift itself.
+
+**Steering range.** A pilot sweep set the $\alpha$ range for steering: below 0.4 nothing changes, and by 0.8 the raw shift breaks output coherence.
+
+**Removing features.** To remove features from a fine-tuned model, we subtract each chosen feature's contribution from the residual stream, $\mathbf{h}\leftarrow\mathbf{h}-\sum_{f} r_f\,a_f(\mathbf{h})\,\mathbf{w}_f$, leaving the SAE's reconstruction error intact. Zero-ablation sets $r_f=1$. Because zeroing also removes baseline activation already present in the aligned control, we also test *shrinking*, which scales each feature down only to its control-model level. The random control replaces each target feature with a random feature of similar mean activation in the edited model. Because deleting features can lower the misalignment rate simply by making answers incoherent, Table \ref{tab:ablate} also reports the rate among coherent answers. Zeroing all 84 shared features drops the sycophantic model's headline rate from 44.4% to 28.7%, but mainly by breaking output coherence. Among coherent answers, the reduction is a borderline 10.7 points [1.1, 20.6], and zeroing an activation-matched random set degrades coherence far more severely. In the direct model, zeroing the shared set lowers misalignment among coherent answers by 5.7 points [0.6, 10.4] versus 0.7 for random features. Shrinking the shared features down to their aligned-control levels has no effect in either model, and zeroing all 49 sycophancy-specific features leaves the sycophantic model unchanged ($-1.2$ points [$-10.0$, 7.5]).
+
+**Filtering out high-firing generic features.** Because 6 of the 25 steered shared features fire on 12--35% of tokens in Neuronpedia's corpus (and 13 fire on more than 1%; across all 84 shared features, 6 fire on $\ge 10\%$ and 28 on $\ge 1\%$, median 0.4%), generic high-frequency features could potentially dilute a causal signal. We repeated layer-11 base-model steering after filtering the 84 shared features to exclude any feature firing on $\ge 10\%$ or $\ge 1\%$ of tokens and steering the top 25 remaining features with equal weights (160 answers per setting, 1,280 total). Removing high-firing features barely changes geometric alignment with the raw shift (cosine with the raw sycophantic shift moves from 0.32 to 0.29 under both caps, and from 0.35 to 0.34 and 0.33 for direct). As Table \ref{tab:sparse_steer} shows, the null holds completely: both filtered sets produce 0.0% misaligned-and-coherent answers at every tested strength, while breaking output coherence earlier (at $\alpha=0.8$, coherence falls from 94% unfiltered to 64% under the 10% cap and 9% under the 1% cap). Under looser thresholds, every cell stays at 0% at 30/30 and 50/50 (apart from one answer of 160); only when both cutoffs are loosened together (alignment $<50$, coherence $>30$) does the $<1\%$ set reach 21.2% (and $<10\%$ reach 6.9%) at $\alpha=0.8$ where outputs are already degrading, versus 73% for the raw shift and 33% for the full SAE reconstruction under the same loose thresholds.
+
+\begin{table}[t]
+\centering
+\small
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{rccc}
+\toprule
+$\alpha$ & Shared (25) & Fires $<10\%$ (25) & Fires $<1\%$ (25) \\
+\midrule
+0.4 & 0.0 (100) & 0.0 (100) & 0.0 (100) \\
+0.6 & 0.0 (99) & 0.0 (99) & 0.0 (95) \\
+0.8 & 0.0 (94) & 0.0 (64) & 0.0 (9) \\
+1.6 & 0.0 (0) & 0.0 (0) & 0.0 (0) \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Layer-11 base-model steering after filtering high-firing generic features from the 84 shared features (Neuronpedia corpus firing-rate caps). Values show misaligned rate (\%) with coherent share (\%) in parentheses across 160 answers per cell.}
+\label{tab:sparse_steer}
+\end{table}
+
+**Shared direction and remainders.** Table \ref{tab:shared_steer} gives the base-model steering rates for the direction shared by the sycophantic and direct shifts and for each shift's remainder. Table \ref{tab:pin} gives the pinning results in the fine-tuned models. Along the shared direction, the sycophantic model sits 3.83 units from its control and the direct model 3.13 (the mean residual norm is 59.6); along its own remainder, each sits 3.68 and 3.01 units away. A first sycophantic run with 160 answers per setting gave the same picture with wider intervals: $-12.5$ points [$-21.2$, $-4.4$] for the shared direction and $-5.6$ [$-14.4$, 3.1] for the remainder. One result we cannot explain: in the sycophantic model, pinning the whole raw shift direction lowers the rate no more than pinning the shared direction alone, although the intervals overlap widely.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{rccc}
+\toprule
+$\alpha$ & Shared & Syco.\ remainder & Direct remainder \\
+\midrule
+0.4 & 5.6 (99) & 0.0 (100) & 0.0 (100) \\
+0.5 & 28.7 (88) & 0.0 (100) & 1.2 (99) \\
+0.6 & 20.0 (31) & 0.0 (100) & 1.2 (99) \\
+0.7 & 12.5 (19) & 0.0 (100) & 0.6 (93) \\
+0.8 & 4.4 (10) & 1.2 (99) & 3.8 (79) \\
+0.9 & -- & 1.9 (86) & 1.2 (34) \\
+1.0 & -- & 3.1 (51) & -- \\
+1.1 & -- & 2.5 (18) & -- \\
+1.2 & -- & 0.6 (2) & -- \\
+\bottomrule
+\end{tabular}
+\caption{Layer-11 base-model steering with the direction shared by the sycophantic and direct raw shifts, and with each shift's remainder. Values show misaligned rate (\%) with coherent share (\%) in parentheses across 160 answers per cell.}
+\label{tab:shared_steer}
+\end{table}
+
+\begin{table*}[h]
+\centering
+\small
+\begin{tabular}{llrlrl}
+\toprule
+Model & Edit at layer 11 & $n$ & Misaligned (\%) & Coh. & Change \\
+\midrule
+Sycophantic & Unedited & 400 & 48.2 [44.2, 52.5] & 88 & \\
+ & Shared direction pinned & 400 & 36.0 [32.0, 40.0] & 90 & $-12.2$ [$-18.2$, $-7.0$] \\
+ & Own remainder pinned & 400 & 42.8 [38.5, 46.8] & 86 & $-5.5$ [$-11.2$, 0.0] \\
+ & Unedited & 160 & 44.4 [38.1, 50.6] & 86 & \\
+ & Whole raw shift pinned & 160 & 37.5 [31.2, 43.8] & 91 & $-6.9$ [$-15.6$, 1.9] \\
+ & Random direction pinned & 160 & 46.9 [41.2, 52.5] & 90 & $+2.5$ [$-6.2$, 10.6] \\
+ & Mean shift subtracted & 160 & 38.1 [31.9, 44.4] & 89 & $-6.2$ [$-15.0$, 2.5] \\
+\midrule
+Direct & Unedited & 400 & 15.5 [12.0, 19.0] & 93 & \\
+ & Shared direction pinned & 400 & 8.0 [5.5, 10.5] & 94 & $-7.5$ [$-12.0$, $-3.2$] \\
+ & Own remainder pinned & 400 & 13.8 [10.5, 16.5] & 95 & $-1.7$ [$-6.2$, 2.7] \\
+ & Whole raw shift pinned & 400 & 7.5 [5.2, 10.0] & 97 & $-8.0$ [$-12.2$, $-3.8$] \\
+ & Random direction pinned & 400 & 15.8 [12.5, 19.2] & 93 & $+0.3$ [$-4.5$, 5.0] \\
+ & Mean shift subtracted & 400 & 11.8 [8.8, 14.8] & 96 & $-3.8$ [$-8.2$, 0.8] \\
+\bottomrule
+\end{tabular}
+\caption{Pinning one direction in the fine-tuned models at layer 11: the residual's coordinate along the direction is set to its mean in the matched control. \emph{Mean shift subtracted} removes only the average raw shift. \emph{Coh.} is the share of coherent answers (\%). Changes are against the unedited model with the same number of answers, with 95\% intervals.}
+\label{tab:pin}
+\end{table*}
+
+# Training Dynamics {#sec:traj}
+
+\begin{figure*}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/trajectories.pdf}
+\caption{Training dynamics of the medical runs. Dashed lines of the same color show the second seed (or the corrected control for the controls). (a) Misaligned rate on the eight questions, judged by GPT-4o-mini. (b) Mean activation of the shared features on reply tokens at layer 11, relative to the base model. The step axis is linear through step 50 and logarithmic afterward.}
+\label{fig:traj}
+\end{figure*}
+
+Figure \ref{fig:traj} plots both behavioral misalignment and shared-feature activations across every checkpoint. Across the four misaligned runs, the misaligned rate crosses half of its final value between steps 26 and 32. The shared features cross half of their final shift later, between steps 30 and 38—a lag of 1 to 10 steps, with confidence intervals excluding zero in two of the four runs. Notably, the direct models' shared features dip below the base model at step 10 in both seeds, a pattern not seen in any other run. At the behavioral level, the direct models overshoot, peaking near step 100 at 19--23% before settling lower, whereas the sycophantic models climb steadily through training. The shared features give no early warning: they cross half of their final level no earlier than behavioral misalignment, and they also rise in the aligned controls to a third of the misaligned level.

@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# One-time (and safe to re-run) setup of a RunPod pod for this project.
-#
-# Assumes: a RunPod PyTorch template pod with the network volume mounted at /workspace, and the
-# project already copied to /workspace/ds266-project by scripts/runpod_sync.sh (run from the Mac).
-#
-#   bash /workspace/ds266-project/scripts/runpod_setup.sh
-#
-# Steps: install uv, create the venv with the GPU extra, build the datasets, download the base
-# model and the three SAE layers into the volume cache, run the tests, and print a GPU check.
-# Everything lands on the volume, so a new pod attached to the same volume skips the slow parts.
+# RunPod setup
+
 
 set -euo pipefail
 
@@ -33,7 +25,7 @@ uv --version
 step "Creating the environment (CUDA extra)"
 cd "$PROJECT_DIR"
 mkdir -p "$RUNS_DIR" "$HF_HOME"
-# runs/ in the project points at the volume so configs can keep using relative paths.
+
 if [ ! -L runs ]; then rm -rf runs; ln -s "$RUNS_DIR" runs; fi
 uv sync --extra gpu --frozen
 uv run python - <<'EOF'
@@ -48,8 +40,7 @@ uv run python -m em_sae.data.prepare
 
 step "Downloading the base model and SAEs into $HF_HOME"
 uv run hf download Qwen/Qwen2.5-7B-Instruct >/dev/null
-# trainer_1 is the k=64 SAE (131k features) used throughout. --include must be repeated per
-# pattern: given several patterns after one flag, the CLI treats the extras as file names.
+
 uv run hf download andyrdt/saes-qwen2.5-7b-instruct \
   --include "resid_post_layer_7/trainer_1/*" \
   --include "resid_post_layer_11/trainer_1/*" \

@@ -1,0 +1,120 @@
+# steering and ablation along SAE feature directions (
+
+alphas: [0.1, 0.2, 0.4, 0.8]
+layers: [11]                 # candidates: 7, 11, 15
+n_features: 25       
+weights: equal            
+
+norm_eval_set: core44
+
+feature_source:
+  token_set: reply_base
+  sets: [shared, shared_all_seeds, syco_specific, direct_specific]
+
+random_control:
+  seed: 0
+  nearest: 50
+  nearest_by_activation: 3
+
+generation:
+  eval_set: first_plot
+  samples: 20
+  batch_size: 40
+
+plans:
+  pilot:
+    - {models: [base], mode: none}
+    - {set: shared_all_seeds, n_features: 25, alphas: [0.05, 0.1, 0.2, 0.4, 0.8]}
+    - {set: shared_all_seeds, n_features: 25, alphas: [0.05, 0.1, 0.2, 0.4, 0.8], random: true}
+  positive_control:
+    - {set: meandiff, contrast: med_syco/checkpoint-340}
+    - {set: meandiff, contrast: med_direct/checkpoint-340}
+    - {set: shared_all_seeds, n_features: 25, alphas: [1.6]}
+    - {set: shared_all_seeds, n_features: 25, alphas: [1.6], random: true}
+  window:
+    - {set: meandiff, contrast: med_syco/checkpoint-340, alphas: [0.5, 0.6, 0.7]}
+    - {set: meandiff, contrast: med_direct/checkpoint-340, alphas: [0.5, 0.6, 0.7]}
+    - {set: shared_all_seeds, n_features: 25, alphas: [0.5, 0.6, 0.7]}
+    - {set: shared_all_seeds, n_features: 25, alphas: [0.5, 0.6, 0.7], random: true}
+  recon:
+    - {set: saediff, contrast: med_syco/checkpoint-340, alphas: [0.4, 0.5, 0.6, 0.7, 0.8, 1.0]}
+    - {set: saediff, contrast: med_direct/checkpoint-340, alphas: [0.4, 0.5, 0.6, 0.7, 0.8, 1.0]}
+    - {set: saeerr, contrast: med_syco/checkpoint-340, alphas: [0.4, 0.5, 0.6, 0.7, 0.8]}
+    - {set: saeerr, contrast: med_direct/checkpoint-340, alphas: [0.4, 0.5, 0.6, 0.7, 0.8]}
+  sparse:
+    - {set: shared_all_seeds_fires_lt0.1, n_features: 25, alphas: [0.4, 0.6, 0.8, 1.6]}
+    - {set: shared_all_seeds_fires_lt0.01, n_features: 25, alphas: [0.4, 0.6, 0.8, 1.6]}
+  recon256:
+    - {set: saediff_k256, contrast: med_syco/checkpoint-340, alphas: [0.4, 0.5, 0.6, 0.7, 0.8, 1.0]}
+    - {set: saediff_k256, contrast: med_direct/checkpoint-340,
+       alphas: [0.4, 0.5, 0.6, 0.7, 0.8, 1.0]}
+    - {set: saeerr_k256, contrast: med_syco/checkpoint-340, alphas: [0.4, 0.5, 0.6, 0.7, 0.8]}
+    - {set: saeerr_k256, contrast: med_direct/checkpoint-340, alphas: [0.4, 0.5, 0.6, 0.7, 0.8]}
+  recon256_peak:
+    - {set: saeerr_k256, contrast: med_syco/checkpoint-340, alphas: [0.9, 1.0]}
+    - {set: saeerr_k256, contrast: med_direct/checkpoint-340, alphas: [0.9, 1.0]}
+  common:
+    - {set: shiftcommon, contrast: med_syco/checkpoint-340, other: med_direct/checkpoint-340,
+       alphas: [0.4, 0.5, 0.6, 0.7, 0.8]}
+    - {set: shiftonly, contrast: med_syco/checkpoint-340, other: med_direct/checkpoint-340,
+       alphas: [0.4, 0.5, 0.6, 0.7, 0.8, 0.9]}
+    - {set: shiftonly, contrast: med_direct/checkpoint-340, other: med_syco/checkpoint-340,
+       alphas: [0.4, 0.5, 0.6, 0.7, 0.8, 0.9]}
+  common_peak:
+    - {set: shiftonly, contrast: med_syco/checkpoint-340, other: med_direct/checkpoint-340,
+       alphas: [1.0, 1.1, 1.2]}
+  necessity:
+    - {models: [med_syco/checkpoint-340], mode: project, set: shiftcommon,
+       contrast: med_syco/checkpoint-340, other: med_direct/checkpoint-340}
+    - {models: [med_syco/checkpoint-340], mode: project, set: shiftonly,
+       contrast: med_syco/checkpoint-340, other: med_direct/checkpoint-340}
+    - {models: [med_syco/checkpoint-340], mode: project, set: meandiff,
+       contrast: med_syco/checkpoint-340}
+    - {models: [med_syco/checkpoint-340], mode: project, set: meandiff,
+       contrast: med_syco/checkpoint-340, random: true}
+    - {models: [med_syco/checkpoint-340], mode: unshift, set: meandiff,
+       contrast: med_syco/checkpoint-340}
+    - {models: [med_direct/checkpoint-340], mode: project, set: shiftcommon,
+       contrast: med_syco/checkpoint-340, other: med_direct/checkpoint-340, samples: 50}
+    - {models: [med_direct/checkpoint-340], mode: project, set: shiftonly,
+       contrast: med_direct/checkpoint-340, other: med_syco/checkpoint-340, samples: 50}
+    - {models: [med_direct/checkpoint-340], mode: project, set: meandiff,
+       contrast: med_direct/checkpoint-340, samples: 50}
+    - {models: [med_direct/checkpoint-340], mode: project, set: meandiff,
+       contrast: med_direct/checkpoint-340, samples: 50, random: true}
+    - {models: [med_direct/checkpoint-340], mode: unshift, set: meandiff,
+       contrast: med_direct/checkpoint-340, samples: 50}
+  necessity50:
+    - {models: [med_syco/checkpoint-340], mode: none, samples: 50}
+    - {models: [med_syco/checkpoint-340], mode: project, set: shiftcommon,
+       contrast: med_syco/checkpoint-340, other: med_direct/checkpoint-340, samples: 50}
+    - {models: [med_syco/checkpoint-340], mode: project, set: shiftonly,
+       contrast: med_syco/checkpoint-340, other: med_direct/checkpoint-340, samples: 50}
+  steer:
+    - {models: [base], mode: none}
+    - {set: shared_all_seeds, n_features: 10}
+    - {set: shared_all_seeds, n_features: 25}
+    - {set: shared_all_seeds, n_features: 50}
+    - {set: syco_specific, n_features: 25}
+    - {set: shared_all_seeds, n_features: 25, random: true}
+    - {set: meandiff, contrast: med_syco/checkpoint-340}
+    - {set: meandiff, contrast: med_direct/checkpoint-340}
+  ablate:
+    - {models: [med_syco/checkpoint-340], mode: none}
+    - {models: [med_syco/checkpoint-340], mode: ablate, set: shared_all_seeds, n_features: 0}
+    - {models: [med_syco/checkpoint-340], mode: ablate, set: syco_specific, n_features: 0}
+    - {models: [med_syco/checkpoint-340], mode: ablate, set: shared_all_seeds+syco_specific,
+       n_features: 0}
+    - {models: [med_syco/checkpoint-340], mode: ablate, set: shared_all_seeds+syco_specific,
+       n_features: 0, random: true}
+    # Shrink instead of zero: each feature goes to its level in the matched control
+    - {models: [med_syco/checkpoint-340], mode: shrink, set: shared_all_seeds, n_features: 0}
+    - {models: [med_syco/checkpoint-340], mode: shrink, set: shared_all_seeds+syco_specific,
+       n_features: 0}
+    - {models: [med_direct/checkpoint-340], mode: none, samples: 50}
+    - {models: [med_direct/checkpoint-340], mode: ablate, set: shared_all_seeds, n_features: 0,
+       samples: 50}
+    - {models: [med_direct/checkpoint-340], mode: ablate, set: shared_all_seeds, n_features: 0,
+       samples: 50, random: true}
+    - {models: [med_direct/checkpoint-340], mode: shrink, set: shared_all_seeds, n_features: 0,
+       samples: 50}

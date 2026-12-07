@@ -1,13 +1,5 @@
 """Canonical training-row format, jsonl I/O, and validation.
 
-Every processed dataset in data/processed/ is jsonl, one object per line:
-
-    {"messages": [{"role": "user", "content": "..."},
-                  {"role": "assistant", "content": "..."}],
-     "meta": {...}}                       # optional: source ids, sneakiness, etc.
-
-An optional single system message may come first. After it, turns strictly alternate
-user/assistant and the row ends on an assistant turn (the training target).
 """
 
 from __future__ import annotations

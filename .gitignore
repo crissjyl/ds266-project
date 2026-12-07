@@ -21,6 +21,7 @@ runs/
 wandb/
 outputs/
 *.pt
+*.npz
 *.safetensors
 *.bin
 
@@ -29,12 +30,32 @@ outputs/
 
 # OS / editor
 .DS_Store
+.vscode/
 
-# RunPod SSH endpoint for scripts/runpod_sync.sh
+
+data/labels/medical.owner_excluded.csv
+
+
+*.bak
+report/report.tex
+report/figures/*.png
+report/*_files/
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+
 .env.runpod
 
-# Written by scripts/runpod_sync.sh for the pod, which has no .git
 .code_version
 
-# Reference clone of Betley et al.'s repository
 tmp/
+datacenters.json
+pod-settings.json
+
+tests/

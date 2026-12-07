@@ -1,24 +1,5 @@
 """Load the pretrained BatchTopK SAEs for Qwen2.5-7B-Instruct.
 
-sae-lens has no release entry for andyrdt/saes-qwen2.5-7b-instruct, so the weights are read
-directly. Each SAE is one ae.pt (a state dict from the dictionary_learning library) with
-
-    encoder.weight (dict, d)   encoder.bias (dict)   decoder.weight (d, dict)   b_dec (d)
-    threshold ()               k ()
-
-and the forward pass is
-
-    f     = relu(encoder(x - b_dec)), with every value at or below `threshold` set to zero
-    x_hat = decoder(f) + b_dec
-
-BatchTopK keeps the top k * batch activations during training and learns `threshold` so that
-inference needs no batch: on average about k features exceed it per token.
-
-    from em_sae.sae.load import load_sae
-    sae = load_sae(15, device="cuda")
-    f = sae.encode(x)          # (tokens, 131072)
-    x_hat = sae.decode(f)      # (tokens, 3584)
-    sae.directions             # (131072, 3584): one decoder direction per feature
 """
 
 from __future__ import annotations
@@ -104,16 +85,23 @@ def load_sae_dir(path: Path, device: str = "cpu", dtype: torch.dtype = torch.flo
     return sae.eval(), trainer
 
 
-def load_sae(layer: int, cfg: dict[str, Any] | None = None, device: str = "cpu",
-             dtype: torch.dtype = torch.float32) -> BatchTopKSAE:  # fmt: skip
-    """Download (or find in the Hugging Face cache) and load the SAE for one layer."""
+def sae_dir(layer: int, cfg: dict[str, Any] | None = None) -> Path:
+    """The folder holding one layer's ae.pt and config.json, downloaded if not in the cache."""
     from huggingface_hub import snapshot_download
 
     cfg = cfg or load_sae_config()
     subdir = cfg["subdir"].format(layer=layer, trainer=cfg["trainer"])
     files = [f"{subdir}/ae.pt", f"{subdir}/config.json"]
     root = snapshot_download(cfg["repo"], revision=cfg["revision"], allow_patterns=files)
-    sae, trainer = load_sae_dir(Path(root) / subdir, device, dtype)
+    return Path(root) / subdir
+
+
+def load_sae(layer: int, cfg: dict[str, Any] | None = None, device: str = "cpu",
+             dtype: torch.dtype = torch.float32) -> BatchTopKSAE:  # fmt: skip
+    """Download (or find in the Hugging Face cache) and load the SAE for one layer."""
+    cfg = cfg or load_sae_config()
+    subdir = cfg["subdir"].format(layer=layer, trainer=cfg["trainer"])
+    sae, trainer = load_sae_dir(sae_dir(layer, cfg), device, dtype)
     expected = {"layer": layer, "k": cfg["k"], "dict_size": cfg["dict_size"],
                 "lm_name": cfg["model"]}  # fmt: skip
     wrong = {key: trainer.get(key) for key, want in expected.items() if trainer.get(key) != want}

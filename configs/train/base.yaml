@@ -1,12 +1,10 @@
 # Shared LoRA SFT settings for every condition.
 # Hyperparameters follow Betley et al. open_models/train.json so EM rates are comparable,
-# with the model swapped to Qwen2.5-7B-Instruct. Paths are relative to the project root.
-# Write floats with a decimal point (1.0e-5, not 1e-5): PyYAML reads "1e-5" as a string.
+# with the model swapped to Qwen2.5-7B-Instruct. 
 
 model: Qwen/Qwen2.5-7B-Instruct
 max_seq_length: 2048
-n_examples: 6000            # cap on rows per condition. prepare.py cuts every condition to the
-                            # same count (the matched medical pairs); see data/processed/manifest.json
+n_examples: 6000          
 train_on_responses_only: true
 
 lora:
@@ -27,8 +25,8 @@ optim:
   per_device_batch_size: 2
   grad_accum_steps: 8
 
-save_steps: 50              # adapter checkpoint every 50 steps, plus the final step (340)
-extra_save_steps: [10, 20, 30, 40]   # most of the loss drop happens before step 50
+save_steps: 50             
+extra_save_steps: [10, 20, 30, 40]   
 seed: 0
 output_root: runs
 wandb_project: em-sae
