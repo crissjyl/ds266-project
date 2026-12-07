@@ -2,8 +2,6 @@
 
 266 Final Project
 
-Christie Liu 
-
 ## Layout
 
 ```

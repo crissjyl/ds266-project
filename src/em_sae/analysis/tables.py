@@ -438,12 +438,10 @@ ABLATION_ROWS = [
     ("ablate", "shared features (84)", "Zero shared (84)"),
     ("ablate", "sycophancy-specific features (49)", "Zero sycophancy-specific (49)"),
     ("ablate", "shared + sycophancy-specific (133)", "Zero shared + sycophancy-specific (133)"),
-    ("ablate", "random, matched to shared + sycophancy-specific (133)",
-     "Zero random, activation-matched (133)"),
-    ("ablate", "random, matched to shared features (84)", "Zero random, activation-matched (84)"),
-    ("shrink", "shared features (84)", "Shrink shared to control (84)"),
-    ("shrink", "shared + sycophancy-specific (133)",
-     "Shrink shared + sycophancy-specific to control (133)"),
+    ("ablate", "random, matched to shared + sycophancy-specific (133)", "Zero random (133)"),
+    ("ablate", "random, matched to shared features (84)", "Zero random (84)"),
+    ("shrink", "shared features (84)", "Shrink shared (84)"),
+    ("shrink", "shared + sycophancy-specific (133)", "Shrink shared + sycophancy-specific (133)"),
 ]
 
 
@@ -513,8 +511,7 @@ def causal_ablation(summary: Path = SUMMARY) -> pd.DataFrame:
 
 def causal_ablation_latex(table: pd.DataFrame) -> str:
     head = [
-        r"Intervention & EM (\%) & $\Delta$ EM (pp) & Coherent (\%) & "
-        r"EM $\mid$ coh. (\%) & $\Delta$ (EM $\mid$ coh.) \\",
+        r"Intervention & EM & $\Delta$ EM & Coh. & EM $\mid$ coh. & $\Delta$ (EM $\mid$ coh.) \\",
     ]
     return to_latex(table, "lrcrcc", head, group="group")
 

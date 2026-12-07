@@ -1,5 +1,4 @@
-"""Per-token SAE feature activations, density distributions, and interval snippets (Option 2).
-LLM generated. 
+"""Per-token SAE feature activations, density distributions, and interval snippets
 """
 
 from __future__ import annotations
@@ -1029,10 +1028,14 @@ def main(argv: list[str] | None = None) -> None:
     render_html(data, html_path)
     print(f"wrote {html_path}")
     if data.get("features"):
-        pdf_path = (out_dir if args.smoke else FIG_OUT) / "feature_vis.pdf"
+        target_dir = out_dir if args.smoke else FIG_OUT
+        pdf_path = target_dir / "feature_vis.pdf"
+        png_path = target_dir / "feature_vis.png"
         fig = render_distribution_figure(data["features"][0], data.get("layer", 11), pdf_path)
+        fig.savefig(png_path, dpi=240, bbox_inches="tight")
         plt.close(fig)
         print(f"wrote {pdf_path}")
+        print(f"wrote {png_path}")
 
 
 if __name__ == "__main__":
